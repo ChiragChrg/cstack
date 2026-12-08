@@ -199,7 +199,7 @@ async function main() {
     case 'propose': {
       const { propose } = await import('./lib/propose.mjs')
       const r = await propose(p, readConfig(p) || {}, opt)
-      console.log(`preview: ${rel(r.file)}  (slug ${r.slug}; edit between the pinpoint:after markers; it opens as a tab in the workspace)`)
+      console.log(`preview: ${rel(r.file)}  (slug ${r.slug}; edit between the pinpoint:after markers; it shows under Previews in the workspace)`)
       return
     }
 

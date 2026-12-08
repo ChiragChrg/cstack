@@ -37,18 +37,13 @@
   .snap-info button:hover { background: var(--raise) }
   .snap-info button:disabled { opacity: .5 }
   .empty-stage code { display: block; margin: 10px auto 0; padding: 6px 10px; border-radius: 6px; background: var(--raise); color: var(--ink); font-size: 12px; width: max-content; max-width: 100% }
-  .tabs { display: flex; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none }
-  .tab { display: flex; align-items: center; gap: 7px; border: 0; background: none; border-radius: 7px; padding: 6px 10px; white-space: nowrap; color: var(--ink-3); max-width: 260px; font-weight: 500 }
-  .tab span { overflow: hidden; text-overflow: ellipsis }
-  .tab:hover { color: var(--ink-2); background: var(--raise) }
-  .tab[aria-selected=true] { color: var(--ink); background: var(--hover) }
-  .tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pin); flex: none }
-  .tab.wait { cursor: default; color: var(--ink-3) } .tab.wait:hover { background: none }
-  .tab.wait .dot, .thumb.wait .spin { animation: pp-pulse 1.2s ease-in-out infinite }
+  .grow { flex: 1; min-width: 0 }
+  .back-app { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--raise); color: var(--ink); border-radius: 7px; padding: 5px 11px 5px 8px; font-weight: 500; white-space: nowrap; margin-right: 10px }
+  .back-app:hover { background: var(--hover) }
+  .back-app .ico { width: 14px; height: 14px }
+  .thumb.wait .spin { animation: pp-pulse 1.2s ease-in-out infinite }
   @keyframes pp-pulse { 50% { opacity: .25 } }
-  @media (prefers-reduced-motion: reduce) { .tab.wait .dot, .thumb.wait .spin { animation: none } }
-  .tab .x { font-style: normal; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--ink-3); margin-right: -4px; font-size: 14px; line-height: 1 }
-  .tab .x:hover { background: var(--line-2); color: var(--ink) }
+  @media (prefers-reduced-motion: reduce) { .thumb.wait .spin { animation: none } }
   .seg { display: inline-flex; background: var(--raise); border-radius: 8px; padding: 2px }
   .seg button { border: 0; background: none; padding: 4px 11px; border-radius: 6px; color: var(--ink-3); font-weight: 500 }
   .seg button:hover { color: var(--ink) }
@@ -150,6 +145,8 @@
 
   .pcard { background: var(--raise); border-radius: 12px; overflow: hidden; margin-bottom: 10px; border: 1px solid transparent }
   .pcard:hover { border-color: var(--line-2) }
+  .pcard.viewing { border-color: var(--brand) }
+  .pcard.viewing h3::after { content: 'Viewing'; margin-left: 8px; font-size: 10px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--brand); vertical-align: 1px }
   .thumb { display: block; width: 100%; aspect-ratio: 16/9; border: 0; padding: 0; overflow: hidden; position: relative; background: var(--bg) }
   .thumb iframe { position: absolute; left: 0; top: 0; width: 1440px; height: 810px; border: 0; transform-origin: 0 0; pointer-events: none }
   .thumb::after { content: 'Open'; position: absolute; inset: auto 8px 8px auto; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; opacity: 0; transition: opacity .12s }
@@ -211,7 +208,8 @@
     <button type="button" data-m="browser" aria-pressed="false" title="Your app in the browser: fully clickable. Data the browser cannot reach is sample data."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Browser</button><button type="button" data-m="desktop" aria-pressed="false" title="Your running desktop app, with its real data: a snapshot you can point at. Update takes a new one."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>Desktop</button>
   </div>
   <span class="snap-info" id="snap-info" hidden><span id="snap-age"></span><button type="button" id="snap-update" title="Take a new snapshot of what your desktop app shows now">Update</button></span>
-  <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
+  <button type="button" class="back-app" id="back-app" hidden title="Close the preview and show the app"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>App</button>
+  <span class="grow"></span>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
     <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="slide" aria-pressed="false" title="Before over After, with a handle to drag">Slide</button><button type="button" data-v="split" aria-pressed="false" title="Before and After side by side">Split</button>
   </div>
@@ -333,22 +331,12 @@
     drawTabs()
     drawMode()
   }
+  // previews open from the Previews panel; while one is open, the header's "App" goes back and its card is marked
   function drawTabs() {
-    const tabs = $('#tabs')
-    tabs.innerHTML = ''
-    // the app is what shows when no preview is open; a preview tab opens it, its × (or a second click) goes back
-    for (const it of pending()) {
-      const open = current === it.slug
-      const b = document.createElement('button')
-      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(open))
-      b.innerHTML = '<i class="dot" aria-hidden="true"></i><span></span>' + (open ? '<i class="x" title="Back to the app" aria-label="Back to the app">×</i>' : '')
-      b.querySelector('span').textContent = it.title || it.slug
-      if (!isReady(it)) { b.classList.add('wait'); b.disabled = true; b.title = 'The agent is preparing this preview'; tabs.appendChild(b); continue }
-      b.title = open ? 'Back to the app' : 'Preview: ' + (it.title || it.slug)
-      b.onclick = () => show(open ? 'app' : it.slug)
-      tabs.appendChild(b)
-    }
+    $('#back-app').hidden = current === 'app'
+    for (const c of document.querySelectorAll('#pbody .pcard')) c.classList.toggle('viewing', c.dataset.slug === current)
   }
+  $('#back-app').onclick = () => show('app')
   $('#reload').onclick = () => {
     try { frame.contentWindow.location.reload() } catch { frame.src = frame.src }
   }
@@ -712,7 +700,7 @@
   }
 
   function previewCard(it) {
-    const d = document.createElement('div'); d.className = 'pcard'
+    const d = document.createElement('div'); d.className = 'pcard' + (current === it.slug ? ' viewing' : ''); d.dataset.slug = it.slug
     // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
     const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
     d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>

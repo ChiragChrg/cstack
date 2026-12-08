@@ -4,7 +4,7 @@
 
 Pinpoint is a Claude Code plugin. Instead of describing a UI problem or pasting screenshots, you open your actual app
 in the Pinpoint workspace, press **Point** and click the exact element. Claude answers each note with an
-**HTML preview** of the change, as a tab next to your app. You adjust it until it is right, then **Approve**: only
+**HTML preview** of the change, listed under **Previews** next to your app. You adjust it until it is right, then **Approve**: only
 then does Claude change your source code, and it leaves the change uncommitted for you to review.
 
 ```
@@ -39,13 +39,13 @@ In any repo, ask Claude: **`/pinpoint`**. It will:
 
    **Desktop** only appears for apps that have a desktop window (Wails, Tauri, Electron). With nothing to show at
    all, upload **screenshots** from the panel instead.
-3. **Open the workspace** in your browser: one page with your app, a tab per preview, and a side panel.
+3. **Open the workspace** in your browser: one page with your app and a side panel (notes, previews, archive).
 
 Then:
 
 | You | Claude |
 |---|---|
-| press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send to Claude** | saves the page exactly as you saw it and makes a preview, which opens as a tab |
+| press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send to Claude** | saves the page exactly as you saw it and makes a preview, listed under **Previews**: open it from there, **← App** goes back |
 | look at it: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it, or write a note under **Previews** and press **Modify** | edits that same preview |
 | press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), rebuilds, moves it to the **Archive** |
 | press **Discard** | archives it, changes nothing |

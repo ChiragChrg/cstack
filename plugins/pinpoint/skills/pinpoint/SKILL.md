@@ -5,7 +5,7 @@ description: Annotate the running app in the browser and turn each note into an 
 
 # Pinpoint
 
-The person opens their app in the Pinpoint workspace (one browser page: the app, preview tabs, a notes panel),
+The person opens their app in the Pinpoint workspace (one browser page: the app and a panel of notes and previews),
 points at the exact element and says what should change. You answer each note with an **HTML preview** of the
 change, never a source edit. They adjust it, then **Approve**, and only then do you change the real source.
 
@@ -64,7 +64,7 @@ together):
    the app's own classes and tokens. New behaviour may use a few lines of inline script in the After part. Put
    `data-pinpoint-changed` on every changed element (the workspace's **Changes** outlines them).
 3. `$LM ready <slug>` once the change is fully in. Until then the workspace shows the preview as "being prepared":
-   no tab to open, no Approve. Then reply: "Preview ready: <title>. Approve, Modify or Discard it under Previews."
+   nothing to open, no Approve. Then reply: "Preview ready: <title>. Approve, Modify or Discard it under Previews."
    (`reply` also readies any preview still a draft.)
 - A note starting with `!` skips the preview: go straight to **Approve**.
 - A question rather than a change: answer it in the reply, no preview.
@@ -76,7 +76,7 @@ together (spacing, alignment, layout). Answer it as a PIN, marking every changed
 
 ### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>"
 A change to that preview. Edit the After part of the same `<slug>.html` (never a new file),
-`$LM state note <slug> "<the note>"`. The open tab reloads by itself. Reply with what changed.
+`$LM state note <slug> "<the note>"`. An open preview reloads by itself. Reply with what changed.
 
 ### APPROVE preview "<slug>"
 1. `$LM state set <slug> approved`. If the approval carries a note, apply it as part of the change.
