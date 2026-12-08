@@ -79,6 +79,7 @@
   .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
   .hl { position: absolute; border: 2px solid var(--pin); border-radius: 5px; background: var(--pin-tint); display: none }
   .hl b { position: absolute; left: -2px; bottom: 100%; margin-bottom: 4px; background: var(--pin); color: var(--pin-ink); font: 600 11px var(--mono); padding: 2px 6px; border-radius: 4px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis }
+  .box { position: absolute; display: none; border: 2px dashed var(--pin); border-radius: 6px; background: var(--pin-tint) }
   .pop { position: absolute; width: 320px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, .55); padding: 10px; pointer-events: auto; display: none }
   .pop-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px }
   .pop textarea { min-height: 72px; border-color: transparent; background: var(--raise) }
@@ -217,6 +218,7 @@
     <div class="empty-stage" id="empty" hidden></div>
     <div class="overlay" id="overlay">
       <div class="hl" id="hl"><b id="hl-label"></b></div>
+      <div class="box" id="box"></div>
       <div class="pop" id="pop" role="dialog" aria-label="Add a note">
         <div class="pop-top"><span class="chip" id="pop-what"></span><span class="sp"></span><button type="button" class="icon-btn" id="pop-cancel" title="Cancel (Esc)" style="width:24px;height:24px"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <textarea id="pop-text" placeholder="What should change?"></textarea>
@@ -457,20 +459,45 @@
   function routeOf(w) { try { return (w.location.hash || '') ? w.location.hash : w.location.pathname } catch { return '' } }
   function pick(el) { return el.closest(PICK) || el }
 
-  function openPop(el) {
+  // an area: a box dragged over the page (frame coordinates), the elements fully inside it, and their container
+  let area = null
+  const boxEl = $('#box')
+  function drawBox(b) {
+    const f = frame.getBoundingClientRect(), s = stage.getBoundingClientRect()
+    Object.assign(boxEl.style, { display: 'block', left: b.x + f.left - s.left + 'px', top: b.y + f.top - s.top + 'px', width: b.w + 'px', height: b.h + 'px' })
+  }
+  const hideBox = () => { boxEl.style.display = 'none' }
+  function inBox(d, b) {
+    const inside = []
+    for (const el of d.body.querySelectorAll('*')) {
+      if (el.closest('[data-livemark-ui]')) continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 2 || r.height < 2) continue
+      if (r.left >= b.x - 2 && r.top >= b.y - 2 && r.right <= b.x + b.w + 2 && r.bottom <= b.y + b.h + 2) inside.push(el)
+    }
+    // the outermost ones only: a card, not also its title and its button
+    const top = inside.filter((el) => !inside.includes(el.parentElement))
+    let box = top[0] || d.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2) || d.body
+    for (const el of top) while (box && !box.contains(el)) box = box.parentElement
+    return { elements: top, container: box || d.body }
+  }
+
+  function openPop(el, withArea = null) {
     target = el
-    hlOn(el)
-    const r = frameRect(el), s = stage.getBoundingClientRect()
+    area = withArea
+    if (area) { hideHl(); drawBox(area.rect) } else { hideBox(); hlOn(el) }
+    const r = area ? (() => { const f = frame.getBoundingClientRect(), s = stage.getBoundingClientRect(); return { left: area.rect.x + f.left - s.left, top: area.rect.y + f.top - s.top, width: area.rect.w, height: area.rect.h } })() : frameRect(el)
+    const s = stage.getBoundingClientRect()
     const left = Math.min(Math.max(8, r.left), s.width - 330)
     const below = r.top + r.height + 10
     const top = below + 170 < s.height ? below : Math.max(8, r.top - 180)
     Object.assign(pop.style, { display: 'block', left: left + 'px', top: top + 'px' })
     $('#pop-what').innerHTML = '<span></span>'
-    $('#pop-what span').textContent = describe(el.tagName.toLowerCase(), label(el))
+    $('#pop-what span').textContent = area ? `area · ${area.elements.length} element${area.elements.length === 1 ? '' : 's'}` : describe(el.tagName.toLowerCase(), label(el))
     $('#pop-text').placeholder = current === 'app' ? 'What should change?' : 'What should change in this preview?'
     const ta = $('#pop-text'); ta.value = ''; ta.focus()
   }
-  function closePop() { pop.style.display = 'none'; target = null; if (!active()) hideHl() }
+  function closePop() { pop.style.display = 'none'; target = null; area = null; hideBox(); if (!active()) hideHl() }
   $('#pop-cancel').onclick = closePop
   $('#pop-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote() }
@@ -483,18 +510,20 @@
     if (!el) return
     if (!text) return $('#pop-text').focus()
     const w = frame.contentWindow
-    const r = el.getBoundingClientRect()
+    const r = area ? null : el.getBoundingClientRect()
     const body = {
-      kind: current === 'app' ? 'pin' : 'pin-preview', page: current === 'app' ? 'app' : current, slug: current === 'app' ? undefined : current,
-      route: routeOf(w), selector: cssPath(el), tag: el.tagName.toLowerCase(), text: label(el), html: excerpt(el),
-      rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }, viewport: { w: w.innerWidth, h: w.innerHeight }, note: text,
+      kind: area ? 'area' : current === 'app' ? 'pin' : 'pin-preview', page: current === 'app' ? 'app' : current, slug: current === 'app' ? undefined : current,
+      route: routeOf(w), selector: cssPath(el), tag: el.tagName.toLowerCase(), text: area ? '' : label(el), html: excerpt(el),
+      rect: area ? area.rect : { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }, viewport: { w: w.innerWidth, h: w.innerHeight }, note: text,
+      ...(area ? { elements: area.elements.slice(0, 12).map((x) => ({ selector: cssPath(x), tag: x.tagName.toLowerCase(), text: label(x).slice(0, 80) })) } : {}),
     }
     const add = $('#pop-add')
     add.disabled = true; add.textContent = 'Saving…'
-    el.setAttribute('data-livemark-pinned', '')
+    const marked = area ? area.elements : [el]
+    for (const m of marked) m.setAttribute('data-livemark-pinned', '')
     try {
       body.capture = await window.livemarkCapture(w)
-    } catch (err) { console.warn('livemark: could not capture the page', err) } finally { el.removeAttribute('data-livemark-pinned') }
+    } catch (err) { console.warn('livemark: could not capture the page', err) } finally { for (const m of marked) m.removeAttribute('data-livemark-pinned') }
     try {
       await api('notes', { method: 'POST', body: JSON.stringify(body) })
       toast('Note added')
@@ -508,16 +537,33 @@
     try { w = frame.contentWindow; d = frame.contentDocument } catch { return }
     if (!d || d.__livemark) return
     d.__livemark = true
+    // a click picks one element; a drag draws a box around an area
+    let drag = null
     const swallow = (e) => {
       if (!(active() || e.altKey)) return
       if (e.button !== undefined && e.button !== 0) return
       e.preventDefault(); e.stopImmediatePropagation()
+      if (e.type === 'pointerdown') drag = { x: e.clientX, y: e.clientY, on: false }
       // open on pointerup: a disabled button gets pointer events but never a click
-      if (e.type === 'pointerup') openPop(pick(e.target.nodeType === 1 ? e.target : e.target.parentElement))
+      if (e.type === 'pointerup') {
+        const d0 = drag
+        drag = null
+        if (d0?.on) {
+          const b = { x: Math.round(Math.min(d0.x, e.clientX)), y: Math.round(Math.min(d0.y, e.clientY)), w: Math.round(Math.abs(e.clientX - d0.x)), h: Math.round(Math.abs(e.clientY - d0.y)) }
+          const { elements, container } = inBox(d, b)
+          return openPop(container, { rect: b, elements })
+        }
+        openPop(pick(e.target.nodeType === 1 ? e.target : e.target.parentElement))
+      }
     }
-    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) w.addEventListener(t, swallow, true)
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu', 'dragstart', 'selectstart']) w.addEventListener(t, swallow, true)
+    w.addEventListener('pointermove', (e) => {
+      if (!drag) return
+      if (!drag.on && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) { drag.on = true; hideHl() }
+      if (drag.on) { e.preventDefault(); drawBox({ x: Math.min(drag.x, e.clientX), y: Math.min(drag.y, e.clientY), w: Math.abs(e.clientX - drag.x), h: Math.abs(e.clientY - drag.y) }) }
+    }, true)
     w.addEventListener('mousemove', (e) => {
-      if (!(active() || e.altKey) || popOpen()) return
+      if (!(active() || e.altKey) || popOpen() || drag?.on) return
       const el = e.target.nodeType === 1 ? e.target : e.target.parentElement
       if (el) hlOn(pick(el))
     }, true)
@@ -525,7 +571,7 @@
     w.addEventListener('keydown', keys, true)
     w.addEventListener('keyup', keys, true)
     w.addEventListener('blur', () => { altDown = false })
-    w.addEventListener('scroll', () => { if (target) hlOn(target) }, true)
+    w.addEventListener('scroll', () => { if (target && !area) hlOn(target) }, true)
   }
   function keys(e) {
     if (e.key === 'Alt') { altDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); if (!active() && !popOpen()) hideHl() }
@@ -544,7 +590,8 @@
     drawPanel()
   }
   const where = (n) =>
-    n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
+    n.kind === 'area' ? `area · ${(n.elements || []).length} element${(n.elements || []).length === 1 ? '' : 's'}`
+      : n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
       : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
         : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}` : ''
   const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`

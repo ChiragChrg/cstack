@@ -93,6 +93,8 @@ function pick(body) {
   const o = {}
   for (const k of NOTE_FIELDS) if (body[k] !== undefined) o[k] = body[k]
   if (o.html) o.html = String(o.html).slice(0, 400)
+  // an area's elements: only their selector, tag and text, a dozen at most
+  if (Array.isArray(body.elements)) o.elements = body.elements.slice(0, 12).map((e) => ({ selector: String(e?.selector || '').slice(0, 300), tag: String(e?.tag || '').slice(0, 20), text: String(e?.text || '').slice(0, 80) }))
   if (o.note) o.note = String(o.note).slice(0, 4000)
   return o
 }

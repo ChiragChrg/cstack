@@ -66,6 +66,11 @@ together):
 - A note starting with `!` skips the preview: go straight to **Approve**.
 - A question rather than a change: answer it in the reply, no preview.
 
+### AREA (a box dragged over part of the page)
+Like a PIN, for a region: `selector`/`tag` name the smallest element holding the box, `box:` is its position, and
+each `- <tag> "text"  selector` line is an element inside it (a dozen at most). The note is about all of them
+together (spacing, alignment, layout). Answer it as a PIN, marking every changed element `data-livemark-changed`.
+
 ### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>"
 A change to that preview. Edit the After part of the same `<slug>.html` (never a new file),
 `$LM state note <slug> "<the note>"`. The open tab reloads by itself. Reply with what changed.

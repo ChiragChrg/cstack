@@ -66,12 +66,15 @@ export function formatNote(n, i) {
       ? `${(n.action || '').toUpperCase()} preview "${n.slug}"${n.title ? ` (${n.title})` : ''}`
       : n.kind === 'shot'
         ? `SCREENSHOT${n.where ? ` · ${n.where}` : ''}`
+        : n.kind === 'area'
+          ? `AREA${n.slug ? ` ON PREVIEW "${n.slug}"` : ''} · ${n.route || '/'} · ${(n.elements || []).length} element(s) in <${n.tag}>`
         : `${n.kind === 'pin-preview' ? `PIN ON PREVIEW "${n.slug}"` : 'PIN'} · ${n.route || '/'} · <${n.tag}>${n.text ? ` "${String(n.text).slice(0, 80)}"` : ''}`
   out.push(`[${i}] ${head}   (id ${n.id})`)
   if (n.note) out.push(`    note: ${String(n.note).replace(/\n/g, '\n          ')}`)
   if (n.selector) out.push(`    selector: ${n.selector}`)
   if (n.html) out.push(`    html: ${n.html}`)
-  if (n.rect) out.push(`    at: ${n.rect.x},${n.rect.y} ${n.rect.w}x${n.rect.h} in ${n.viewport?.w}x${n.viewport?.h}`)
+  if (n.rect) out.push(`    ${n.kind === 'area' ? 'box' : 'at'}: ${n.rect.x},${n.rect.y} ${n.rect.w}x${n.rect.h} in ${n.viewport?.w}x${n.viewport?.h}`)
+  for (const e of n.elements || []) out.push(`    - <${e.tag}>${e.text ? ` "${e.text}"` : ''}  ${e.selector}`)
   if (n.snapshot) out.push(`    page as it was: ${n.snapshot}`)
   for (const f of n.images || []) out.push(`    image: ${f}`)
   return out.join('\n')

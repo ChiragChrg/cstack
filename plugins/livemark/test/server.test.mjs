@@ -203,6 +203,13 @@ test('server: writes need the token and the same origin; a pin saves its page; s
     await post('notes', { kind: 'action', action: 'approve', slug: 'a' })
     await post('notes', { kind: 'action', action: 'discard', slug: 'a' })
     assert.deepEqual(readState(p).notes.filter((n) => n.kind === 'action').map((n) => n.action), ['discard'])
+    // an area keeps a dozen elements, each only its selector, tag and text
+    const many = Array.from({ length: 20 }, (_, i) => ({ selector: `li:nth-child(${i + 1})`, tag: 'li', text: 'x'.repeat(200), html: '<li>' }))
+    const area = await (await post('notes', { kind: 'area', note: 'tighter', tag: 'ul', rect: { x: 1, y: 2, w: 3, h: 4 }, elements: many })).json()
+    assert.equal(area.elements.length, 12)
+    assert.deepEqual(Object.keys(area.elements[0]), ['selector', 'tag', 'text'])
+    assert.equal(area.elements[0].text.length, 80)
+    await fetch(`${base}/__livemark/api/notes/${area.id}`, { method: 'DELETE', headers: { 'x-livemark': token, origin: base } })
     const sent = await (await post('send', {})).json()
     assert.equal(sent.sent, 2)
     assert.ok(readState(p).notes.every((n) => n.status === 'sent' && n.batch === sent.batch))
@@ -251,6 +258,7 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   writeState(p, { items: [], messages: [], notes: [
     { id: 'n1', status: 'sent', kind: 'pin', route: '#/s', tag: 'button', text: 'Save', note: 'make it blue', selector: 'main > button', snapshot: '.livemark/snaps/pin-n1.html' },
     { id: 'n2', status: 'queued', kind: 'pin', note: 'not yet' },
+    { id: 'n3', status: 'sent', kind: 'area', route: '#/p', tag: 'ul', note: 'tighter', rect: { x: 0, y: 0, w: 300, h: 120 }, viewport: { w: 1280, h: 800 }, elements: [{ selector: 'ul > li:nth-child(1)', tag: 'li', text: 'One' }, { selector: 'ul > li:nth-child(2)', tag: 'li', text: 'Two' }] },
   ] })
   const run = (...a) => execFileSync(process.execPath, [CLI, ...a], { cwd: root, encoding: 'utf8' })
   const out = run('wait', '--timeout', '0')
@@ -258,7 +266,10 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   assert.match(out, /note: make it blue/)
   assert.match(out, /page as it was: \.livemark\/snaps\/pin-n1\.html/)
   assert.ok(!out.includes('not yet'))
-  assert.deepEqual(readState(p).notes.map((n) => n.status), ['delivered', 'queued'])
+  assert.match(out, /AREA · #\/p · 2 element\(s\) in <ul>/)
+  assert.match(out, /box: 0,0 300x120 in 1280x800/)
+  assert.match(out, /- <li> "Two"  ul > li:nth-child\(2\)/)
+  assert.deepEqual(readState(p).notes.map((n) => n.status), ['delivered', 'queued', 'delivered'])
   assert.match(run('wait', '--timeout', '0'), /nothing sent yet/)
   run('reply', 'Made', 'a', 'preview')
   assert.equal(readState(p).messages[0].text, 'Made a preview')
