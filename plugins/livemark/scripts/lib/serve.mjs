@@ -3,7 +3,8 @@
 // browser refuses the app's JS modules from it. index.html (served by Lavish, so it can be annotated) loads its
 // scripts and styles from here instead; module chunks, CSS url()s and fonts then resolve here too.
 import { createServer } from 'node:http'
-import { createReadStream, existsSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { withPin } from './inject.mjs'
 import { extname, join, normalize, sep } from 'node:path'
 
 export const DEFAULT_PORT = 47390
@@ -32,12 +33,13 @@ export async function isServing(cfg) {
   }
 }
 
-export function startServer(root, port) {
+export function startServer(root, port, { tokenFile, snapsDir } = {}) {
   const base = normalize(root + sep)
+  const saveSnapshot = saveSnapshotFactory(snapsDir, tokenFile)
   const server = createServer((req, res) => {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Private-Network': 'true', 'Cache-Control': 'no-store' }
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Allow-Headers': '*' })
+      res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET, HEAD, POST', 'Access-Control-Allow-Headers': '*' })
       return res.end()
     }
     const url = new URL(req.url, 'http://x')
@@ -45,6 +47,8 @@ export function startServer(root, port) {
       res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' })
       return res.end('livemark')
     }
+    // the pin posts the page as it was when pinned: written to .lavish/livemark-snaps/snap-<name>.html (token-checked, size-capped)
+    if (url.pathname === '/__livemark/snapshot' && req.method === 'POST') return saveSnapshot(req, res, url, cors)
     let file = normalize(join(root, decodeURIComponent(url.pathname)))
     if (!file.startsWith(base) && file + sep !== base) {
       res.writeHead(403, cors)
@@ -63,4 +67,29 @@ export function startServer(root, port) {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => resolve(server))
   })
+}
+
+const MAX_SNAPSHOT = 60 * 1024 * 1024
+function saveSnapshotFactory(snapsDir, tokenFile) {
+  return function saveSnapshot(req, res, url, cors) {
+    const fail = (code, msg) => { res.writeHead(code, { ...cors, 'Content-Type': 'text/plain' }); res.end(msg) }
+    let token = ''
+    try { token = readFileSync(tokenFile, 'utf8').trim() } catch {}
+    if (!token || url.searchParams.get('token') !== token) return fail(403, 'bad token')
+    const name = String(url.searchParams.get('name') || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+    if (!name) return fail(400, 'no name')
+    const chunks = []
+    let size = 0
+    req.on('data', (c) => { size += c.length; if (size > MAX_SNAPSHOT) { req.destroy(); return } chunks.push(c) })
+    req.on('end', () => {
+      if (size > MAX_SNAPSHOT) return fail(413, 'too large')
+      const html = Buffer.concat(chunks).toString('utf8')
+      if (!/^<!doctype html>/i.test(html.trimStart())) return fail(400, 'not a page')
+      const file = 'snap-' + name + '.html'
+      mkdirSync(snapsDir, { recursive: true })
+      writeFileSync(join(snapsDir, file), withPin(html))
+      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ file: '.lavish/livemark-snaps/' + file }))
+    })
+  }
 }

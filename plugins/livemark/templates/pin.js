@@ -76,13 +76,37 @@
     box.hidden = false
     const ta = box.querySelector('textarea')
     ta.focus()
-    const queue = () => {
+    const queue = async () => {
       const note = ta.value.trim()
       if (!note) return ta.focus()
+      const page = decodeURIComponent(location.pathname.split('/').pop() || 'index.html')
       const data = {
-        livemark: true, selector: cssPath(el), tag: name, text: what, route: location.hash || '/',
+        livemark: true, page, selector: cssPath(el), tag: name, text: what, route: location.hash || '/',
         html: excerpt(el), rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
         viewport: { w: innerWidth, h: innerHeight }, note,
+      }
+      // the built app: save the page exactly as it is now (dialogs open, text typed) as the proposal's base
+      const boot = window.__LIVEMARK
+      if (boot?.origin && boot?.token && window.__livemarkCapture) {
+        const q = box.querySelector('.q')
+        q.disabled = true
+        q.textContent = 'Saving page…'
+        const stamp = new Date().toISOString().replace(/\D/g, '').slice(2, 14)
+        el.setAttribute('data-livemark-pinned', stamp)
+        try {
+          box.hidden = true
+          root.querySelector('.ring').hidden = true
+          const html = await window.__livemarkCapture()
+          const res = await fetch(`${boot.origin}/__livemark/snapshot?name=pin-${stamp}&token=${encodeURIComponent(boot.token)}`, { method: 'POST', body: html })
+          if (res.ok) {
+            data.snapshot = (await res.json()).file
+            data.pinned = `[data-livemark-pinned="${stamp}"]`
+          }
+        } catch (err) {
+          console.warn('livemark: could not save the page', err)
+        } finally {
+          el.removeAttribute('data-livemark-pinned')
+        }
       }
       if (window.lavish?.queuePrompt) {
         window.lavish.queuePrompt(`Livemark pin on <${name}> ${what ? `"${what.slice(0, 80)}"` : ''} at ${data.route}: ${note}`, { tag: 'livemark-pin', text: note, element: el, data })
@@ -103,7 +127,8 @@
     if (host && e.composedPath().includes(host)) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    if (e.type !== 'click') return
+    // open on pointerup, not click: a disabled button gets pointer events but never a click
+    if (e.type !== 'pointerup') return
     const hit = e.target instanceof Element ? e.target : e.target.parentElement
     // a click on a button's icon or label means the button
     open(hit.closest('button,a[href],input,select,textarea,summary,[role=button],[role=tab],[role=menuitem],[role=option],[role=switch],[role=checkbox]') || hit)

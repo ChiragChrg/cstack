@@ -17,7 +17,7 @@ const USAGE = `livemark <command> [options]   (run inside the app's repo; --repo
   init [--force]                     detect the app, write .lavish/livemark/config.json + review.html, keep .lavish/ out of git
   build                              build the app into .lavish/livemark/app/ (the interactive preview)
   serve                              serve app/ with CORS on 127.0.0.1:47390 (config serve.port); keep it running
-  snapshot <route|url> [--out f]     save one page of the app as a self-contained HTML file (app/snap-<route>.html)
+  snapshot <route|url> [--out f]     save one page of the app as a self-contained HTML file (.lavish/livemark-snaps/snap-<route>.html)
   propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r]
                                      make <slug>.html: the page as it is (Before) + an editable copy (After)
   slug <title>                       print the free slug for a title
@@ -71,6 +71,8 @@ async function main() {
         writeConfig(p, cfg)
       }
       copyReview(p)
+      const st = readState(p)
+      if (st.app !== cfg.name) { st.app = cfg.name; writeState(p, st) }
       const ign = ensureIgnored(p.root)
       console.log(`${fresh ? 'wrote' : 'kept'} ${rel(p.config)}  (git: ${ign})`)
       console.log(JSON.stringify(cfg, null, 2))
@@ -90,7 +92,7 @@ async function main() {
       const port = servePort(cfg)
       if (await isServing(cfg)) return console.log(`already serving ${rel(p.app)} on http://127.0.0.1:${port}`)
       ensureDir(p.app)
-      await startServer(p.app, port)
+      await startServer(p.app, port, { tokenFile: p.token, snapsDir: p.snaps })
       console.log(`serving ${rel(p.app)} on http://127.0.0.1:${port} (CORS on; stop with Ctrl+C)`)
       return // keeps running
     }
@@ -113,7 +115,7 @@ async function main() {
       const { propose } = await import('./lib/propose.mjs')
       const cfg = readConfig(p) || {}
       const r = await propose(p, cfg, opt)
-      console.log(`proposal: ${rel(r.file)}  (slug ${r.slug}, edit the After part: <main id="livemark-after">)`)
+      console.log(`proposal: ${rel(r.file)}  (slug ${r.slug}, edit between the livemark:after markers)`)
       return
     }
 

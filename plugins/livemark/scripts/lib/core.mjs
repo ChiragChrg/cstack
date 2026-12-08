@@ -1,6 +1,7 @@
 // Paths, the per-repo state file, slugs and the git-ignore check. Everything Livemark keeps for a repo lives in
 // <repo>/.lavish/livemark/ (flat: proposals are <slug>.html there; only app/ is a folder).
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -21,13 +22,26 @@ export function paths(root) {
     state: join(dir, 'state.js'),
     review: join(dir, 'review.html'),
     app: join(dir, 'app'),
-    shots: join(dir, 'app', 'shots'),
+    token: join(dir, '.token'),
+    // captured pages live beside livemark/, not in it or in app/: Lavish reloads an open page when a file in its
+    // folder changes, and a pin must not reset the app the person is using
+    snaps: join(root, '.lavish', 'livemark-snaps'),
+    shots: join(root, '.lavish', 'livemark-snaps', 'shots'),
   }
 }
 
 export function ensureDir(d) {
   mkdirSync(d, { recursive: true })
   return d
+}
+
+// the token the pin sends with a captured page, so only Livemark's own preview can write snapshots
+export function ensureToken(p) {
+  ensureDir(p.dir)
+  if (existsSync(p.token)) return readFileSync(p.token, 'utf8').trim()
+  const t = randomBytes(16).toString('hex')
+  writeFileSync(p.token, t)
+  return t
 }
 
 // ---- config ----

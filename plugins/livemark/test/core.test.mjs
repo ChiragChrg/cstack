@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { paths, readState, writeState, upsertItem, setStatus, slugify, uniqueSlug, takenSlugs, ensureIgnored } from '../scripts/lib/core.mjs'
 import { detect } from '../scripts/lib/detect.mjs'
-import { prepareIndex } from '../scripts/lib/build.mjs'
+import { prepareIndex } from '../scripts/lib/inject.mjs'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'livemark-'))
 
@@ -59,12 +59,13 @@ test('detect: next.js goes to snapshots; nothing found goes to screenshots', () 
 
 test('prepareIndex: assets from the livemark server, CSP meta gone, shim + pin once', () => {
   const html = `<html><head><meta http-equiv="Content-Security-Policy" content="x"><script type="module" crossorigin src="./assets/a.js"></script><link rel="stylesheet" href="assets/a.css"><link rel="icon" href="https://x.test/i.png"></head><body><div id="root"></div></body></html>`
-  const out = prepareIndex(html, 'http://127.0.0.1:1')
+  const out = prepareIndex(html, 'http://127.0.0.1:1', 'tok')
   assert.ok(!/Content-Security-Policy/i.test(out))
   assert.match(out, /src="http:\/\/127\.0\.0\.1:1\/assets\/a\.js"/)
   assert.match(out, /href="http:\/\/127\.0\.0\.1:1\/assets\/a\.css"/)
   assert.match(out, /href="https:\/\/x\.test\/i\.png"/)
-  assert.equal(prepareIndex(out, 'http://127.0.0.1:1').match(/data-livemark-pin/g).length, 1)
+  assert.ok(out.includes('window.__LIVEMARK = {"origin":"http://127.0.0.1:1","token":"tok"}'))
+  assert.equal(prepareIndex(out, 'http://127.0.0.1:1', 'tok').match(/<script data-livemark-pin>/g).length, 1)
   assert.equal(out.match(/data-livemark-shim/g).length, 1)
 })
 
@@ -74,4 +75,15 @@ test('ensureIgnored writes .git/info/exclude, never .gitignore', () => {
   assert.equal(ensureIgnored(root), 'added .lavish/ to .git/info/exclude')
   assert.match(readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8'), /^\.lavish\/$/m)
   assert.equal(ensureIgnored(root), 'already ignored')
+})
+
+test('the injected pin script runs: capture and pin both install', async () => {
+  const { withPin } = await import('../scripts/lib/inject.mjs')
+  const code = /<script data-livemark-pin>([\s\S]*?)<\/script>/.exec(withPin('<html><body></body></html>', { origin: 'o', token: 't' }))[1]
+  const win = { addEventListener() {} }
+  const doc = { readyState: 'loading', addEventListener() {} }
+  new Function('window', 'document', 'addEventListener', code)(win, doc, () => {})
+  assert.equal(typeof win.__livemarkCapture, 'function')
+  assert.equal(win.__livemarkPin, true)
+  assert.deepEqual(win.__LIVEMARK, { origin: 'o', token: 't' })
 })

@@ -1,0 +1,193 @@
+// `livemark snapshot`: one page of the app as a self-contained HTML file in .lavish/livemark-snaps/snap-<route>.html, through the Chrome
+// DevTools protocol (Node 22's built-in WebSocket; no Playwright). Three ways in:
+//  - attach: something already listens on config.snapshot.cdpPort (the running desktop window: WebView2 / Electron
+//    started with a remote-debugging port, or a Chrome you started with one) → real data, the page as it is
+//  - build:  the static build in app/, through the livemark asset server, in a headless Chrome/Edge
+//  - live:   config.snapshot.url (a running dev server) in a headless Chrome/Edge
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { ensureDir, slugify } from './core.mjs'
+import { captureSource, withPin } from './inject.mjs'
+import { isServing, serveOrigin, servePort, startServer } from './serve.mjs'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function getJson(url, ms = 1500) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(ms) })
+  if (!r.ok) throw new Error(`${url}: ${r.status}`)
+  return r.json()
+}
+
+class Cdp {
+  static open(wsUrl) {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(wsUrl)
+      const c = new Cdp(ws)
+      ws.onopen = () => resolve(c)
+      ws.onerror = () => reject(new Error(`cannot connect to ${wsUrl}`))
+    })
+  }
+  constructor(ws) {
+    this.ws = ws
+    this.id = 0
+    this.pending = new Map()
+    this.waiters = []
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(typeof m.data === 'string' ? m.data : Buffer.from(m.data).toString())
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id)
+        this.pending.delete(msg.id)
+        msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result)
+      } else if (msg.method) this.waiters = this.waiters.filter((w) => !(w.method === msg.method && (w.resolve(msg.params), true)))
+    }
+  }
+  send(method, params = {}) {
+    const id = ++this.id
+    this.ws.send(JSON.stringify({ id, method, params }))
+    return new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }))
+  }
+  once(method, ms = 15000) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), ms)
+      timer.unref()
+      this.waiters.push({ method, resolve: (v) => { clearTimeout(timer); resolve(v) } })
+    })
+  }
+  async evaluate(expression) {
+    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (r.exceptionDetails) throw new Error('in the page: ' + (r.exceptionDetails.exception?.description || r.exceptionDetails.text))
+    return r.result.value
+  }
+  close() {
+    try { this.ws.close() } catch {}
+  }
+}
+
+export function findBrowser() {
+  if (process.env.LIVEMARK_BROWSER) return process.env.LIVEMARK_BROWSER
+  const e = process.env
+  const list =
+    process.platform === 'win32'
+      ? [
+          join(e['PROGRAMFILES'] || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
+          join(e['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
+          join(e.LOCALAPPDATA || '', 'Google\\Chrome\\Application\\chrome.exe'),
+          join(e['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
+          join(e['PROGRAMFILES'] || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe'),
+        ]
+      : process.platform === 'darwin'
+        ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Chromium.app/Contents/MacOS/Chromium']
+        : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium']
+  const hit = list.find((f) => f && existsSync(f))
+  if (!hit) throw new Error('no Chrome or Edge found: set LIVEMARK_BROWSER to a Chromium-based browser')
+  return hit
+}
+
+async function launchHeadless(width, height) {
+  const profile = mkdtempSync(join(tmpdir(), 'livemark-chrome-'))
+  const proc = spawn(findBrowser(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' })
+  const portFile = join(profile, 'DevToolsActivePort')
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100)
+  if (!existsSync(portFile)) {
+    proc.kill()
+    throw new Error('the headless browser did not start')
+  }
+  await sleep(100)
+  const port = Number(readFileSync(portFile, 'utf8').split(/\r?\n/)[0])
+  const stop = async () => {
+    proc.kill()
+    await sleep(300)
+    try { rmSync(profile, { recursive: true, force: true }) } catch {}
+  }
+  return { port, stop }
+}
+
+async function pageTarget(port, prefer) {
+  const list = await getJson(`http://127.0.0.1:${port}/json/list`)
+  const pages = list.filter((t) => t.type === 'page' && !/^devtools:|^chrome-extension:/.test(t.url))
+  return (prefer && pages.find((t) => t.url.startsWith(prefer))) || pages[0]
+}
+
+/** Git Bash (MSYS) turns an argument like "/settings" into "C:/Program Files/Git/settings": undo that. */
+export function unmangleRoute(route) {
+  const m = /^[A-Za-z]:[\\/](?:.*[\\/])?Git(?:[\\/](.*))?$/i.exec(String(route || ''))
+  return m ? '/' + (m[1] || '').replace(/\\/g, '/') : route
+}
+
+/** Where a route lives: the build's index.html (hash routes) or the running app's URL. */
+export function targetUrl(base, route, { hash }) {
+  if (/^https?:\/\//.test(route)) return route
+  if (!route || route === '/' || route === 'current') return base
+  if (route.startsWith('#')) return base + route
+  return hash ? `${base}#${route.startsWith('/') ? route : '/' + route}` : base.replace(/\/$/, '') + (route.startsWith('/') ? route : '/' + route)
+}
+
+export function snapshotName(route) {
+  const r = String(route || '/').replace(/^https?:\/\/[^/]+/, '').replace(/^#/, '')
+  return 'snap-' + (r === '/' || r === '' || r === 'current' ? 'home' : slugify(r)) + '.html'
+}
+
+export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 1440, height = 900, live = false } = {}) {
+  const route = unmangleRoute(rawRoute)
+  const cdpPort = cfg.snapshot?.cdpPort
+  let attach = false
+  if ((live || cfg.source === 'snapshot') && cdpPort) {
+    try { await getJson(`http://127.0.0.1:${cdpPort}/json/version`, 800); attach = true } catch {}
+  }
+  let server = null
+  let browser = null
+  let url
+  let port
+  if (attach) {
+    port = cdpPort
+  } else {
+    if (live || cfg.source === 'snapshot') {
+      if (!cfg.snapshot?.url) throw new Error('config.snapshot.url is not set (the running app to snapshot)')
+      url = targetUrl(cfg.snapshot.url, route, { hash: false })
+    } else {
+      if (!existsSync(join(p.app, 'index.html'))) throw new Error('no build yet: run "livemark build" first')
+      if (!(await isServing(cfg))) server = await startServer(p.app, servePort(cfg), { tokenFile: p.token, snapsDir: p.snaps })
+      url = targetUrl(serveOrigin(cfg) + '/index.html', route, { hash: true })
+    }
+    browser = await launchHeadless(width, height)
+    port = browser.port
+  }
+  let cdp
+  try {
+    const t = await pageTarget(port, attach ? cfg.snapshot?.url : null)
+    if (!t) throw new Error('no page to snapshot on the debugging port')
+    cdp = await Cdp.open(t.webSocketDebuggerUrl)
+    await cdp.send('Page.enable')
+    await cdp.send('Runtime.enable')
+    if (attach) {
+      // the real window: move only when asked for a route, and only by its hash when it is a hash route
+      if (route && route !== 'current') {
+        if (String(route).startsWith('#')) await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`)
+        else if (/^https?:/.test(route)) {
+          const loaded = cdp.once('Page.loadEventFired')
+          await cdp.send('Page.navigate', { url: route })
+          await loaded
+        }
+      }
+    } else {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const loaded = cdp.once('Page.loadEventFired')
+      await cdp.send('Page.navigate', { url })
+      await loaded
+    }
+    await sleep(wait)
+    await cdp.evaluate(`document.fonts ? document.fonts.ready.then(() => true) : true`)
+    await cdp.evaluate(captureSource() + '\n;true')
+    const html = await cdp.evaluate('window.__livemarkCapture()')
+    if (!html || html.length < 100) throw new Error('the page came back empty')
+    const file = out ? (isAbsolute(out) ? out : join(p.dir, out)) : join(ensureDir(p.snaps), snapshotName(route))
+    writeFileSync(file, withPin(html))
+    return file
+  } finally {
+    cdp?.close()
+    if (browser) await browser.stop()
+    if (server) server.close()
+  }
+}
