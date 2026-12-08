@@ -16,10 +16,11 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
 
   init [--force]                     detect the app, write .pinpoint/config.json, add .pinpoint/ to .gitignore
   build                              build the app into .pinpoint/app/ (the interactive preview)
-  open [--dev|--build] [--no-browser]
-                                     start the workspace (app + notes in one page) and open it; keeps running
-                                     (--dev: the dev server, live, started if it is not running; --build: .pinpoint/app/;
-                                      default: the dev server when config.dev is set; switch in the workspace header)
+  open [--desktop] [--no-browser]    start the workspace (app + notes in one page) and open it; keeps running.
+                                     It shows the app in the Browser view: the dev server when config.dev is set (started
+                                     if it is not running), else the build. --desktop: the Desktop view, snapshots of the
+                                     running desktop app (config.snapshot.cdpPort) with its real data. The person switches
+                                     views in the workspace header. (--dev / --build force one source of the Browser view.)
   wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
   reply <text>                       show a message in the workspace's conversation
   snapshot <#route|url|current> [--live] [--out f]
@@ -129,12 +130,12 @@ async function main() {
         if (!opt['no-browser']) openBrowser(url)
         return console.log(`already open: ${url}${opt.dev || opt.build ? '  (switch between Live and Build in the workspace header)' : ''}`)
       }
-      const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : undefined)
+      const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : opt.desktop ? 'desktop' : undefined)
       await startServer(p, cfg, { mode })
-      console.log(`Pinpoint workspace: ${url}  (app: ${mode === 'dev' ? `the dev server at ${cfg.dev.url}, live` : 'the build'})`)
+      console.log(`Pinpoint workspace: ${url}  (${mode === 'desktop' ? 'Desktop view: snapshots of your desktop app' : mode === 'dev' ? `Browser view: the dev server at ${cfg.dev.url}` : 'Browser view: the build'})`)
       if (mode === 'dev') {
         if (!(await devUp(cfg))) console.log(`the dev server was not running: started "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (output: .pinpoint/dev.log); the workspace shows it once it is up`)
-      } else if (!existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "pinpoint build" (the workspace reloads when it lands)')
+      } else if (mode === 'build' && !existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "pinpoint build" (the workspace reloads when it lands)')
       if (!opt['no-browser']) openBrowser(url)
       return // keeps running
     }

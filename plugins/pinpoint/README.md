@@ -31,17 +31,14 @@ In any repo, ask Claude: **`/pinpoint`**. It will:
 
 1. **Detect the app** and write `.pinpoint/config.json` (shown to you to confirm), and add `.pinpoint/` to your
    `.gitignore`.
-2. **Get the app in**, one of three ways:
-   | Source | What you see | Works for |
-   |---|---|---|
-   | **dev** | your running dev server, clickable and live: an approved change shows as soon as it is saved | anything with a dev server (Vite, Next.js, SvelteKit, CRA, Angular, …) |
-   | **build** | the real frontend, clickable, on mock data or empty states (no backend) | Vite, CRA, Angular, Astro, Vue CLI, Parcel, plain static sites |
-   | **snapshot** | real data, frozen (not clickable) | a running dev server; a desktop web view (WebView2 / Electron) started with a debugging port; Next.js, SvelteKit |
-   | **screenshots** | the screenshots you upload | anything else |
+2. **Show your app** in one of two views, switched in the workspace header:
+   | View | What you see | Clickable | Data |
+   |---|---|---|---|
+   | **Browser** | your app in the browser: your dev server (Pinpoint starts it if needed), or a build when there is none | ✅ | whatever the browser can reach; a desktop app's own backend is not, so its data is sample data |
+   | **Desktop** | a snapshot of your running desktop app's window, with **Update** to take a new one | Point works, buttons don't | **real** |
 
-   Live (the dev server) is the default whenever one is set up; Pinpoint starts it if it is not running (its
-   output goes to `.pinpoint/dev.log`) and stops it again when it closes. Switch between **Live** and **Build**
-   in the workspace header, next to the logo.
+   **Desktop** only appears for apps that have a desktop window (Wails, Tauri, Electron). With nothing to show at
+   all, upload **screenshots** from the panel instead.
 3. **Open the workspace** in your browser: one page with your app, a tab per preview, and a side panel.
 
 Then:
@@ -57,15 +54,18 @@ Notes wait in the panel until you press **Send to Claude**, so you can collect s
 Claude's replies show in the same panel. Start a note with `!` to skip the preview and have it implemented straight
 away. For a screen the workspace can't show, upload screenshots under **Screenshot**.
 
-### Real data from a desktop app
+### The Desktop view
 
-A WebView2 app (Wails, Tauri, WinUI) shows its window to Pinpoint when started with:
+Pinpoint reads your desktop app's window through its debugging port (`snapshot.cdpPort` in `.pinpoint/config.json`).
+Start the app with that port open, go to the screen you want, and press **Update**:
 
 ```sh
-WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222  <your dev command>
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222  <your dev command>   # WebView2: Wails, Tauri, WinUI
+<your app> --remote-debugging-port=9222                                                  # Electron
 ```
 
-(Electron: `--remote-debugging-port=9222`.) Then `pinpoint snapshot current --live` saves what the window shows.
+If your project has its own way (a debug build, a flag), put that command in `snapshot.start`: the Desktop view
+shows it when the app is not running.
 
 ## Where things go
 

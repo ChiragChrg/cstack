@@ -168,7 +168,9 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
     assert.equal((await mode('build')).status, 200)
     assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).mode, 'build')
     assert.notEqual(await (await fetch(base + '/src/main.tsx')).text(), `GET /src/main.tsx ${new URL(devUrl).host} `)
-    assert.equal((await mode('dev')).status, 200)
+    assert.equal((await mode('desktop')).status, 400) // Desktop needs a debugging port in the config; this one has none
+    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).canDesktop, false)
+    assert.equal((await mode('browser')).status, 200)
     assert.match(await (await fetch(base + '/src/main.tsx')).text(), /^GET \/src\/main\.tsx/)
   } finally {
     server.close()
@@ -283,4 +285,32 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   assert.match(run('wait', '--timeout', '0'), /nothing sent yet/)
   run('reply', 'Made', 'a', 'preview')
   assert.equal(readState(p).messages[0].text, 'Made a preview')
+})
+
+test('desktop view: shows the newest snapshot, and a new one is only ever taken from the desktop window', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  writeFileSync(join(p.snaps, 'snap-window.html'), '<!doctype html><p>real</p>')
+  const server = await startServer(p, { name: 'demo', source: 'build', build: {}, snapshot: { cdpPort: 1 } }, { port: 0, mode: 'desktop' })
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const st = await (await fetch(base + '/__pinpoint/api/state')).json()
+    assert.equal(st.mode, 'desktop')
+    assert.equal(st.view, 'desktop')
+    assert.ok(st.snapTime)
+    assert.equal(st.canDesktop, true)
+    assert.equal(st.hasBuild, false)
+    assert.deepEqual(st.snaps, ['snap-window.html'])
+    const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
+    const r = await fetch(base + '/__pinpoint/api/snapshot', { method: 'POST', headers: { 'x-pinpoint': token, origin: base }, body: '{}' })
+    assert.equal(r.status, 409) // nothing on the debugging port: no fallback to a browser tab
+    assert.equal((await r.json()).notRunning, true)
+    // Browser picks the build here (no dev server)
+    assert.equal((await fetch(base + '/__pinpoint/api/mode', { method: 'POST', headers: { 'x-pinpoint': token, origin: base }, body: '{"mode":"browser"}' })).status, 200)
+    const st2 = await (await fetch(base + '/__pinpoint/api/state')).json()
+    assert.equal(st2.mode, 'build')
+    assert.equal(st2.view, 'browser')
+  } finally {
+    server.close()
+  }
 })

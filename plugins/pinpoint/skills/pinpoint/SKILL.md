@@ -29,7 +29,8 @@ CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/pinpoint.
    - **dev** (interactive and live: the dev server, passed through Pinpoint, so saved changes show at once; the
      default whenever `config.dev` is set): just `$LM open` (step 3). It starts `config.dev.cmd` itself when
      nothing answers at `config.dev.url` (output in `.pinpoint/dev.log`) and stops it when it closes. The person
-     switches between Live and Build in the workspace header.
+     switches views in the header: **Browser** (this, or the build) and **Desktop** (snapshots of the running desktop
+     window, real data; offered when `config.snapshot.cdpPort` is set, and its Update button takes a new one).
    - **build** (interactive; the frontend without its backend, so mock data or empty states): `$LM build`.
    - **snapshot** (real data, not clickable): the app runs at `config.snapshot.url`, or a desktop web view is started
      with a debugging port = `config.snapshot.cdpPort` (WebView2: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`;

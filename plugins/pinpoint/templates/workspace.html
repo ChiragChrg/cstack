@@ -30,8 +30,13 @@
   .logo { width: 22px; height: 22px; margin-right: 8px; display: block }
   .brand { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); margin-right: 14px }
   .mode-seg { margin-right: 10px }
-  .mode-seg .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); margin-right: 6px; vertical-align: 1px }
-  .mode-seg button[aria-pressed=true] .dot { background: var(--ok-ink); box-shadow: 0 0 0 3px rgba(95, 214, 143, .18) }
+  .mode-seg button { display: inline-flex; align-items: center; gap: 6px }
+  .mode-seg .ico { width: 14px; height: 14px }
+  .snap-info { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-3); margin-right: 10px; white-space: nowrap }
+  .snap-info button { border: 1px solid var(--line-2); background: none; color: var(--ink); border-radius: 6px; padding: 3px 10px; font-weight: 500 }
+  .snap-info button:hover { background: var(--raise) }
+  .snap-info button:disabled { opacity: .5 }
+  .empty-stage code { display: block; margin: 10px auto 0; padding: 6px 10px; border-radius: 6px; background: var(--raise); color: var(--ink); font-size: 12px; width: max-content; max-width: 100% }
   .tabs { display: flex; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none }
   .tab { display: flex; align-items: center; gap: 7px; border: 0; background: none; border-radius: 7px; padding: 6px 10px; white-space: nowrap; color: var(--ink-3); max-width: 260px; font-weight: 500 }
   .tab span { overflow: hidden; text-overflow: ellipsis }
@@ -196,8 +201,9 @@
   <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
   <span class="brand">Pinpoint</span>
   <div class="seg mode-seg" id="mode-seg" hidden role="group" aria-label="Where the app comes from">
-    <button type="button" data-m="dev" aria-pressed="false" title="Your running dev server: changes show as soon as they are saved"><span class="dot"></span>Live</button><button type="button" data-m="build" aria-pressed="false" title="The static build in .pinpoint/app/">Build</button>
+    <button type="button" data-m="browser" aria-pressed="false" title="Your app in the browser: fully clickable. Data the browser cannot reach is sample data."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Browser</button><button type="button" data-m="desktop" aria-pressed="false" title="Your running desktop app, with its real data: a snapshot you can point at. Update takes a new one."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>Desktop</button>
   </div>
+  <span class="snap-info" id="snap-info" hidden><span id="snap-age"></span><button type="button" id="snap-update" title="Take a new snapshot of what your desktop app shows now">Update</button></span>
   <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
     <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="slide" aria-pressed="false" title="Before over After, with a handle to drag">Slide</button><button type="button" data-v="split" aria-pressed="false" title="Before and After side by side">Split</button>
@@ -307,7 +313,7 @@
     const src = srcFor(id)
     $('#empty').hidden = !!src
     if (!src) {
-      $('#empty').innerHTML = LM.source === 'screenshots' ? '<div><b>No preview for this app</b>Add screenshots from the panel instead.</div>' : '<div><b>Nothing to show yet</b>Claude is building the app; it appears here when ready.</div>'
+      $('#empty').innerHTML = id === 'app' && S.view === 'desktop' ? desktopHelp() : LM.source === 'screenshots' ? '<div><b>No preview for this app</b>Add screenshots from the panel instead.</div>' : '<div><b>Nothing to show yet</b>Claude is building the app; it appears here when ready.</div>'
       frame.removeAttribute('src')
     } else if (changedTab || !frame.getAttribute('src')) frame.src = src
     $('#view-seg').hidden = $('#changes').hidden = id === 'app'
@@ -315,6 +321,7 @@
     $('#changes').setAttribute('aria-pressed', 'false')
     setCompare(null)
     drawTabs()
+    drawMode()
   }
   function drawTabs() {
     const tabs = $('#tabs')
@@ -331,7 +338,9 @@
       tabs.appendChild(b)
     }
   }
-  $('#reload').onclick = () => { try { frame.contentWindow.location.reload() } catch { frame.src = frame.src } }
+  $('#reload').onclick = () => {
+    try { frame.contentWindow.location.reload() } catch { frame.src = frame.src }
+  }
   $('#view-seg').onclick = (e) => {
     const b = e.target.closest('button[data-v]'); if (!b) return
     for (const x of $('#view-seg').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b))
@@ -786,15 +795,41 @@
     refresh(true)
   }
 
-  // ---------- Live / Build ----------
+  // ---------- Browser / Desktop ----------
+  // Browser: the app in the browser (dev server or build, Pinpoint picks). Desktop: snapshots of the running desktop
+  // app with its real data, offered only when the app has one (config.snapshot.cdpPort).
   const modeSeg = $('#mode-seg')
-  function drawMode() {
-    modeSeg.hidden = !S.canDev
-    for (const b of modeSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === S.mode))
+  function desktopHelp() {
+    const d = S.desktop || {}
+    return '<div><b>Open your desktop app</b>Start it with its debugging port (' + esc(d.port) + '), go to the screen you want, then press Update.' + (d.start ? '<code>' + esc(d.start) + '</code>' : '') + '</div>'
   }
+  function drawMode() {
+    modeSeg.hidden = !S.canDesktop
+    for (const b of modeSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === S.view))
+    const desk = S.view === 'desktop' && current === 'app'
+    $('#snap-info').hidden = !desk
+    $('#snap-age').textContent = S.snapTime ? (ago(S.snapTime) === 'now' ? 'Snapshot just now' : 'Snapshot ' + ago(S.snapTime) + ' ago') : 'No snapshot yet'
+    $('#reload').hidden = desk
+  }
+  setInterval(drawMode, 30000)
+  // Desktop: a new snapshot of what the desktop app shows now
+  async function takeSnap() {
+    const btn = $('#snap-update')
+    btn.disabled = true; btn.textContent = 'Updating…'
+    try {
+      await api('snapshot', { method: 'POST', body: '{}' })
+      await refresh()
+      if (current === 'app') { const src = srcFor('app'); if (src) { frame.src = src + '?t=' + Date.now(); $('#empty').hidden = true } }
+    } catch {
+      await refresh()
+      if (!(S.snaps || []).length) show('app') // nothing to show: the stage says how to start the app
+      else toast('Your desktop app is not reachable: showing the last snapshot')
+    } finally { btn.disabled = false; btn.textContent = 'Update' }
+  }
+  $('#snap-update').onclick = takeSnap
   modeSeg.addEventListener('click', async (e) => {
     const b = e.target.closest('button[data-m]')
-    if (!b || b.dataset.m === S.mode) return
+    if (!b || b.dataset.m === S.view) return
     try { await api('mode', { method: 'POST', body: JSON.stringify({ mode: b.dataset.m }) }) } catch { toast('Could not switch') }
   })
 
@@ -822,7 +857,7 @@
     const { mode } = JSON.parse(e.data)
     await refresh()
     if (current === 'app') { const src = srcFor('app'); if (src) frame.src = src; else { frame.removeAttribute('src'); show('app') } }
-    toast(mode === 'dev' ? 'Live: your dev server' : 'Build')
+    if (mode === 'desktop') takeSnap()
   })
   es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt') } })
 

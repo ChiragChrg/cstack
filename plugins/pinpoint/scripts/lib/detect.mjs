@@ -65,12 +65,15 @@ export function detect(root) {
   })
   if (wails || tauri) {
     cfg.snapshot.cdpPort = 9222
+    // what the workspace's Desktop view tells the person to run (WebView2 on Windows)
+    cfg.snapshot.start = 'set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222, then start the app'
     cfg.notes.push(
       'Desktop web view: for real-data snapshots start the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (Windows WebView2); the static build runs on whatever the frontend does without its backend.',
     )
   }
   if (electron) {
     cfg.snapshot.cdpPort = 9222
+    cfg.snapshot.start = 'start the app with --remote-debugging-port=9222'
     cfg.notes.push('Electron: start it with --remote-debugging-port=9222 for real-data snapshots.')
   }
 

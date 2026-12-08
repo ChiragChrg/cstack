@@ -100,10 +100,17 @@ function pick(body) {
   return o
 }
 
-/** Which app / serves: the running dev server (proxied, live reload) or the build in .pinpoint/app/. */
+/**
+ * What the workspace shows as the app. The person picks one of two views:
+ *   Browser: the app in the browser, clickable: the dev server (proxied, live reload) when there is one, else the
+ *            build in .pinpoint/app/ (modes 'dev' and 'build'; Pinpoint picks)
+ *   Desktop: snapshots of the running desktop app's window, with its real data (mode 'desktop')
+ */
+export const browserMode = (cfg) => (cfg.dev?.url ? 'dev' : 'build')
 export function appMode(cfg, wanted) {
-  // the dev server whenever one is set up (live), unless the person asked for the build or uses snapshots
-  const mode = wanted || (cfg.dev?.url && (cfg.source === 'dev' || cfg.source === 'build') ? 'dev' : 'build')
+  if (wanted === 'browser') wanted = browserMode(cfg)
+  const mode = wanted || (cfg.source === 'snapshot' && cfg.snapshot?.cdpPort ? 'desktop' : cfg.source === 'build' || cfg.source === 'dev' ? browserMode(cfg) : 'build')
+  if (mode === 'desktop' && !cfg.snapshot?.cdpPort) throw new Error('config.json has no snapshot.cdpPort (the debugging port of the desktop app)')
   if (mode === 'dev' && !cfg.dev?.url) throw new Error('config.json has no dev.url (the running dev server, e.g. http://localhost:5173)')
   return mode
 }
@@ -238,7 +245,8 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     if (path === '/api/state' && req.method === 'GET') {
       // snapshots (not pin captures), newest first: what the stage shows when there is no build
       const snaps = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f)).map((f) => [f, statSync(join(p.snaps, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).map((x) => x[0]) : []
-      return json(res, 200, { ...readState(p), source: cfg.source, mode, canDev: !!cfg.dev?.url, devUrl: cfg.dev?.url || null, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')), snaps })
+      const snapTime = snaps.length ? new Date(statSync(join(p.snaps, snaps[0])).mtimeMs).toISOString() : null
+      return json(res, 200, { ...readState(p), source: cfg.source, mode, view: mode === 'desktop' ? 'desktop' : 'browser', canDesktop: !!cfg.snapshot?.cdpPort, desktop: cfg.snapshot?.cdpPort ? { port: cfg.snapshot.cdpPort, start: cfg.snapshot.start || null } : null, hasBuild: mode === 'dev' || (mode === 'build' && existsSync(join(p.app, 'index.html'))), snaps, snapTime })
     }
     if (path === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -294,15 +302,26 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       updateState(p, (s) => { s.notes.push(note) })
       return json(res, 200, note)
     }
-    // the workspace's Live / Build switch
+    // the workspace's Browser / Desktop switch
     if (path === '/api/mode' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req))
-      if (body.mode !== 'dev' && body.mode !== 'build') return json(res, 400, { error: 'mode is dev or build' })
+      if (!['browser', 'desktop', 'dev', 'build'].includes(body.mode)) return json(res, 400, { error: 'mode is browser or desktop' })
       if (body.mode === 'dev' && !cfg.dev?.url) return json(res, 400, { error: 'config.json has no dev.url' })
-      mode = body.mode
+      if (body.mode === 'desktop' && !cfg.snapshot?.cdpPort) return json(res, 400, { error: 'config.json has no snapshot.cdpPort' })
+      mode = body.mode === 'browser' ? browserMode(cfg) : body.mode
       if (mode === 'dev') await ensureDev()
       broadcast('mode', { mode })
       return json(res, 200, { mode })
+    }
+    // a new snapshot of the running desktop window (only by attaching to it: never a browser tab, which has mock data)
+    if (path === '/api/snapshot' && req.method === 'POST') {
+      const port = cfg.snapshot?.cdpPort
+      if (!port) return json(res, 400, { error: 'config.json has no snapshot.cdpPort' })
+      const up = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(1500) }).then((r) => r.ok, () => false)
+      if (!up) return json(res, 409, { error: 'The desktop app is not reachable', notRunning: true })
+      const { snapshot } = await import('./snapshot.mjs')
+      const file = await snapshot(p, cfg, 'current', { live: true, out: 'snap-window.html' })
+      return json(res, 200, { file: file.split(/[\\/]/).pop() })
     }
     if (path === '/api/send' && req.method === 'POST') {
       const batch = newId('b')
