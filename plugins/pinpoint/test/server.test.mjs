@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { paths, readState, writeState } from '../scripts/lib/core.mjs'
+import { paths, readState, writeState, updateState } from '../scripts/lib/core.mjs'
 import { proposalHtml, propose, parseNotes, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
@@ -48,6 +48,7 @@ test('propose writes <slug>.html flat in .pinpoint and a pending item; refuses t
   assert.ok(existsSync(join(p.dir, 'sidebar-compact-nav.html')))
   const it = readState(p).items[0]
   assert.equal(it.status, 'pending')
+  assert.equal(it.ready, false) // a draft until the agent has made the change
   assert.deepEqual(it.notes, [{ note: 'smaller' }])
   await assert.rejects(propose(p, {}, { title: 'x', slug: 'sidebar-compact-nav', from: 'pin-n1.html' }), /exists/)
   await assert.rejects(propose(p, {}, { title: 'y', from: 'snap-missing.html' }), /no page/)
@@ -313,4 +314,25 @@ test('desktop view: shows the newest snapshot, and a new one is only ever taken 
   } finally {
     server.close()
   }
+})
+
+test('state is only written when it changes, and a draft preview opens up on ready or on a reply', () => {
+  const root = tmp()
+  execFileSync('git', ['init', '-q'], { cwd: root })
+  const p = paths(root)
+  mkdirSync(p.dir, { recursive: true })
+  writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
+  writeState(p, { items: [
+    { slug: 'a', status: 'pending', ready: false },
+    { slug: 'b', status: 'pending', ready: false },
+    { slug: 'old', status: 'pending' },
+  ], notes: [], messages: [] })
+  utimesSync(p.state, new Date(2000, 0, 1), new Date(2000, 0, 1))
+  updateState(p, (s) => s.notes.filter((n) => n.status === 'sent')) // what `wait` does twice a second
+  assert.equal(statSync(p.state).mtime.getFullYear(), 2000)
+  const run = (...a) => execFileSync(process.execPath, [CLI, ...a], { cwd: root, encoding: 'utf8' })
+  assert.match(run('ready', 'a'), /ready: a/)
+  assert.deepEqual(readState(p).items.map((x) => x.ready), [true, false, undefined])
+  assert.match(run('reply', 'Preview ready'), /ready: b/)
+  assert.deepEqual(readState(p).items.map((x) => x.ready), [true, true, undefined])
 })

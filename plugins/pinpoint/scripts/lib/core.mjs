@@ -81,10 +81,12 @@ export function writeState(p, s) {
   writeAtomic(p.state, JSON.stringify(s, null, 2) + '\n')
 }
 /** Read, change, write in one step (keeps the window for a lost update as small as it can be without a lock). */
+// Unchanged state is not written: every write tells the workspace to redraw, and `wait` checks twice a second.
 export function updateState(p, fn) {
   const s = readState(p)
+  const before = JSON.stringify(s)
   const out = fn(s)
-  writeState(p, s)
+  if (JSON.stringify(s) !== before) writeState(p, s)
   return out
 }
 

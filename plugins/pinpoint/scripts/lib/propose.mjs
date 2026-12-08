@@ -103,7 +103,7 @@ export async function propose(p, cfg, opt) {
   const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="pinpoint-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
   const meta = { slug, title, route, notes, from: base.replace(p.root, '').replace(/\\/g, '/').replace(/^\//, ''), created: new Date().toISOString() }
   writeFileSync(file, proposalHtml(readFileSync(base, 'utf8'), meta))
-  upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending' })
+  upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending', ready: false }) // a draft until the agent has made the change (`ready`)
   writeState(p, s)
   return { slug, file }
 }

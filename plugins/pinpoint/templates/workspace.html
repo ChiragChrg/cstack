@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pinpoint</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M10 9v14h12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='11' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22pp-bg%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%236d6af8%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234338ca%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22url(%23pp-bg)%22%2F%3E%3Cellipse%20cx%3D%2216%22%20cy%3D%2225.6%22%20rx%3D%226.2%22%20ry%3D%222%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-opacity%3D%22.45%22%20stroke-width%3D%221.4%22%2F%3E%3Cpath%20d%3D%22M16%2025.4c-.4%200-7.4-6.9-7.4-12.4a7.4%207.4%200%200%201%2014.8%200c0%205.5-7%2012.4-7.4%2012.4z%22%20fill%3D%22%23ffffff%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2213%22%20r%3D%223.1%22%20fill%3D%22%23f5a524%22%2F%3E%3C%2Fsvg%3E">
 <style>
   :root {
     color-scheme: dark;
@@ -43,6 +43,10 @@
   .tab:hover { color: var(--ink-2); background: var(--raise) }
   .tab[aria-selected=true] { color: var(--ink); background: var(--hover) }
   .tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pin); flex: none }
+  .tab.wait { cursor: default; color: var(--ink-3) } .tab.wait:hover { background: none }
+  .tab.wait .dot, .thumb.wait .spin { animation: pp-pulse 1.2s ease-in-out infinite }
+  @keyframes pp-pulse { 50% { opacity: .25 } }
+  @media (prefers-reduced-motion: reduce) { .tab.wait .dot, .thumb.wait .spin { animation: none } }
   .tab .x { font-style: normal; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--ink-3); margin-right: -4px; font-size: 14px; line-height: 1 }
   .tab .x:hover { background: var(--line-2); color: var(--ink) }
   .seg { display: inline-flex; background: var(--raise); border-radius: 8px; padding: 2px }
@@ -156,6 +160,9 @@
   .pcard li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .pcard li::before { content: '— '; color: var(--ink-3) }
   .pcard .state { font-size: 12px; color: var(--ink-3) }
+  .thumb.wait { display: grid; place-items: center; cursor: default; color: var(--ink-3); font-size: 12px }
+  .thumb.wait::after { content: none }
+  .thumb.wait .spin { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pin); margin-right: 8px }
   .pcard .btn:disabled { opacity: 1 }
   .pcard .btn.ok:disabled { background: transparent; border-color: rgba(95, 214, 143, .35); color: var(--ok-ink) }
   .acts { display: flex; gap: 6px; margin-top: 10px; align-items: center }
@@ -198,7 +205,7 @@
 </head>
 <body>
 <header>
-  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
+  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><defs><linearGradient id="pp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d6af8"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#pp-bg)"/><ellipse cx="16" cy="25.6" rx="6.2" ry="2" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.4"/><path d="M16 25.4c-.4 0-7.4-6.9-7.4-12.4a7.4 7.4 0 0 1 14.8 0c0 5.5-7 12.4-7.4 12.4z" fill="#ffffff"/><circle cx="16" cy="13" r="3.1" fill="#f5a524"/></svg>
   <span class="brand">Pinpoint</span>
   <div class="seg mode-seg" id="mode-seg" hidden role="group" aria-label="Where the app comes from">
     <button type="button" data-m="browser" aria-pressed="false" title="Your app in the browser: fully clickable. Data the browser cannot reach is sample data."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Browser</button><button type="button" data-m="desktop" aria-pressed="false" title="Your running desktop app, with its real data: a snapshot you can point at. Update takes a new one."><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>Desktop</button>
@@ -296,6 +303,9 @@
 
   // ---------- what the stage shows ----------
   const pending = () => S.items.filter((x) => x.status === 'pending')
+  // a preview is a draft until the agent has made the change (`pinpoint ready`): shown, but nothing to open or answer
+  const isReady = (it) => it.ready !== false
+  const openable = (id) => S.items.some((x) => x.slug === id && x.status === 'pending' && isReady(x))
   const queued = () => S.notes.filter((n) => n.status === 'queued')
   function srcFor(id) {
     if (id === 'app') {
@@ -307,7 +317,7 @@
     return it ? '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
   }
   function show(id) {
-    if (id !== 'app' && !S.items.some((x) => x.slug === id && x.status === 'pending')) id = 'app'
+    if (id !== 'app' && !openable(id)) id = 'app'
     const changedTab = id !== current
     current = id
     const src = srcFor(id)
@@ -333,6 +343,7 @@
       b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(open))
       b.innerHTML = '<i class="dot" aria-hidden="true"></i><span></span>' + (open ? '<i class="x" title="Back to the app" aria-label="Back to the app">×</i>' : '')
       b.querySelector('span').textContent = it.title || it.slug
+      if (!isReady(it)) { b.classList.add('wait'); b.disabled = true; b.title = 'The agent is preparing this preview'; tabs.appendChild(b); continue }
       b.title = open ? 'Back to the app' : 'Preview: ' + (it.title || it.slug)
       b.onclick = () => show(open ? 'app' : it.slug)
       tabs.appendChild(b)
@@ -711,6 +722,11 @@
     $('h3', d).textContent = it.title || it.slug
     const ul = $('ul', d)
     for (const n of (it.notes || []).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ul.appendChild(li) }
+    if (!isReady(it)) {
+      $('.thumb', d).outerHTML = '<div class="thumb wait"><span><i class="spin" aria-hidden="true"></i>Preparing preview…</span></div>'
+      $('.acts', d).innerHTML = '<span class="state">The agent is making this change. You can open it once it is ready.</span>'
+      return d
+    }
     const th = $('.thumb', d), fr = $('iframe', th)
     new ResizeObserver(() => { fr.style.transform = `scale(${th.clientWidth / 1440})` }).observe(th)
     th.onclick = () => show(it.slug)
@@ -835,13 +851,20 @@
 
   // ---------- state + live updates ----------
   // force: redraw even while something in the panel has focus (after the panel's own action)
+  // redraws only what changed: rebuilding the panel reloads every preview thumbnail
+  let drawn = '', readySeen = null
   async function refresh(force) {
     try { S = await api('state') } catch { return }
-    if (current !== 'app' && !pending().some((x) => x.slug === current)) show('app')
-    drawTabs()
+    if (current !== 'app' && !openable(current)) show('app')
+    const nowReady = pending().filter(isReady).map((x) => x.slug)
+    if (readySeen) for (const it of pending()) if (isReady(it) && !readySeen.includes(it.slug)) toast('Preview ready: ' + (it.title || it.slug))
+    readySeen = nowReady
+    const sig = JSON.stringify([S.items, S.notes, S.messages])
     drawMode()
+    if (!force && sig === drawn) return
+    drawTabs()
     const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea,input'))
-    if (force || !busy) drawPanel()
+    if (force || !busy) { drawPanel(); drawn = sig }
   }
   const es = new EventSource('/__pinpoint/api/events')
   es.addEventListener('change', (e) => {

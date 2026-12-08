@@ -22,7 +22,8 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
                                      running desktop app (config.snapshot.cdpPort) with its real data. The person switches
                                      views in the workspace header. (--dev / --build force one source of the Browser view.)
   wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
-  reply <text>                       show a message in the workspace's conversation
+  ready <slug>                       the preview is done: its tab and buttons open up in the workspace
+  reply <text>                       show a message in the workspace's conversation (also readies any draft preview)
   snapshot <#route|url|current> [--live] [--out f]
                                      save one page as a self-contained HTML file in .pinpoint/snaps/
                                      (--live: the running app / a window on config.snapshot.cdpPort; current = as it is)
@@ -159,11 +160,29 @@ async function main() {
       }
     }
 
+    case 'ready': {
+      const slug = pos[0]
+      if (!slug) throw new Error('ready <slug>')
+      const found = updateState(p, (s) => {
+        const it = s.items.find((x) => x.slug === slug)
+        if (it) it.ready = true
+        return !!it
+      })
+      if (!found) throw new Error(`no preview "${slug}"`)
+      return console.log(`ready: ${slug}`)
+    }
+
     case 'reply': {
       const text = pos.join(' ').trim()
       if (!text) throw new Error('reply <text>')
-      updateState(p, (s) => addMessage(s, text))
-      return console.log('shown in the workspace')
+      // replying means the turn's work is done: no preview stays a draft (in case `ready` was not run)
+      const readied = updateState(p, (s) => {
+        addMessage(s, text)
+        const drafts = s.items.filter((x) => x.status === 'pending' && x.ready === false)
+        for (const it of drafts) it.ready = true
+        return drafts.map((x) => x.slug)
+      })
+      return console.log('shown in the workspace' + (readied.length ? ` (ready: ${readied.join(', ')})` : ''))
     }
 
     case 'snapshot': {

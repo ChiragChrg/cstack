@@ -63,8 +63,9 @@ together):
 2. Make the change in the After part so it looks like the finished change: read the component's source first and use
    the app's own classes and tokens. New behaviour may use a few lines of inline script in the After part. Put
    `data-pinpoint-changed` on every changed element (the workspace's **Changes** outlines them).
-3. The preview appears as a tab in the workspace by itself. Reply: "Preview ready: <title>. Approve, Modify or
-   Discard it under Previews."
+3. `$LM ready <slug>` once the change is fully in. Until then the workspace shows the preview as "being prepared":
+   no tab to open, no Approve. Then reply: "Preview ready: <title>. Approve, Modify or Discard it under Previews."
+   (`reply` also readies any preview still a draft.)
 - A note starting with `!` skips the preview: go straight to **Approve**.
 - A question rather than a change: answer it in the reply, no preview.
 
