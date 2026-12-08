@@ -161,18 +161,9 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
       s.on('error', reject)
     })
     assert.match(echoed, /101 Switching Protocols[\s\S]*ping/)
-    // the workspace's switch: Build serves .pinpoint/app/, Live the dev server again
-    const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
-    const mode = (m, t = token) => fetch(base + '/__pinpoint/api/mode', { method: 'POST', headers: { 'x-pinpoint': t, origin: base }, body: JSON.stringify({ mode: m }) })
-    assert.equal((await mode('build', 'nope')).status, 403)
-    assert.equal((await mode('nonsense')).status, 400)
-    assert.equal((await mode('build')).status, 200)
-    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).mode, 'build')
-    assert.notEqual(await (await fetch(base + '/src/main.tsx')).text(), `GET /src/main.tsx ${new URL(devUrl).host} `)
-    assert.equal((await mode('desktop')).status, 400) // Desktop needs a debugging port in the config; this one has none
-    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).canDesktop, false)
-    assert.equal((await mode('browser')).status, 200)
-    assert.match(await (await fetch(base + '/src/main.tsx')).text(), /^GET \/src\/main\.tsx/)
+    // one view: there is no switch to another mode any more
+    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).mode, 'dev')
+    assert.equal((await fetch(base + '/__pinpoint/api/mode', { method: 'POST', body: '{}' })).status, 403)
   } finally {
     server.close()
     dev.close()
@@ -288,29 +279,28 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   assert.equal(readState(p).messages[0].text, 'Made a preview')
 })
 
-test('desktop view: shows the newest snapshot, and a new one is only ever taken from the desktop window', async () => {
+test('capture: checks what it is given, lists older snapshots, and remembers an old debugging port', async () => {
   const p = paths(tmp())
   mkdirSync(p.snaps, { recursive: true })
   writeFileSync(join(p.snaps, 'snap-window.html'), '<!doctype html><p>real</p>')
-  const server = await startServer(p, { name: 'demo', source: 'build', build: {}, snapshot: { cdpPort: 1 } }, { port: 0, mode: 'desktop' })
+  writeFileSync(join(p.snaps, 'pin-n1.html'), '<!doctype html><p>a pin</p>')
+  const server = await startServer(p, { name: 'demo', source: 'build', build: {}, snapshot: { cdpPort: 1 } }, { port: 0 })
   const base = `http://127.0.0.1:${server.address().port}`
   try {
     const st = await (await fetch(base + '/__pinpoint/api/state')).json()
-    assert.equal(st.mode, 'desktop')
-    assert.equal(st.view, 'desktop')
-    assert.ok(st.snapTime)
-    assert.equal(st.canDesktop, true)
-    assert.equal(st.hasBuild, false)
-    assert.deepEqual(st.snaps, ['snap-window.html'])
+    assert.equal(st.mode, 'build')
+    assert.deepEqual(st.captureDefaults, { url: null, port: 1 }) // an old snapshot.cdpPort becomes Capture's port
+    assert.deepEqual(st.captures.map((c) => [c.file, c.from]), [['snap-window.html', 'snapshot']]) // pins are not captures
     const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
-    const r = await fetch(base + '/__pinpoint/api/snapshot', { method: 'POST', headers: { 'x-pinpoint': token, origin: base }, body: '{}' })
-    assert.equal(r.status, 409) // nothing on the debugging port: no fallback to a browser tab
-    assert.equal((await r.json()).notRunning, true)
-    // Browser picks the build here (no dev server)
-    assert.equal((await fetch(base + '/__pinpoint/api/mode', { method: 'POST', headers: { 'x-pinpoint': token, origin: base }, body: '{"mode":"browser"}' })).status, 200)
-    const st2 = await (await fetch(base + '/__pinpoint/api/state')).json()
-    assert.equal(st2.mode, 'build')
-    assert.equal(st2.view, 'browser')
+    const cap = (body, t = token) => fetch(base + '/__pinpoint/api/capture', { method: 'POST', headers: { 'x-pinpoint': t, origin: base }, body: JSON.stringify(body) })
+    assert.equal((await cap({ from: 'url', url: 'https://example.com' }, 'nope')).status, 403)
+    assert.equal((await cap({ from: 'disk', url: 'x' })).status, 400)
+    assert.equal((await cap({ from: 'url', url: 'file:///etc/passwd' })).status, 400)
+    assert.equal((await cap({ from: 'url', url: 'javascript:alert(1)' })).status, 400)
+    assert.equal((await cap({ from: 'port', port: 0 })).status, 400)
+    const r = await cap({ from: 'port', port: 1 }) // nothing listens there
+    assert.equal(r.status, 409)
+    assert.match((await r.json()).error, /Nothing is listening on port 1/)
   } finally {
     server.close()
   }

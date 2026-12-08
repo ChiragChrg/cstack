@@ -16,17 +16,16 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
 
   init [--force]                     detect the app, write .pinpoint/config.json, add .pinpoint/ to .gitignore
   build                              build the app into .pinpoint/app/ (the interactive preview)
-  open [--desktop] [--no-browser]    start the workspace (app + notes in one page) and open it; keeps running.
-                                     It shows the app in the Browser view: the dev server when config.dev is set (started
-                                     if it is not running), else the build. --desktop: the Desktop view, snapshots of the
-                                     running desktop app (config.snapshot.cdpPort) with its real data. The person switches
-                                     views in the workspace header. (--dev / --build force one source of the Browser view.)
+  open [--no-browser]                start the workspace (app + notes in one page) and open it; keeps running.
+                                     It shows the dev server when config.dev is set (started if it is not running), else
+                                     the build (--dev / --build force one). Pages from anywhere else come in through the
+                                     workspace's Capture button: a URL, a debugging port, or screenshots.
   wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
   ready <slug>                       the preview is done: its tab and buttons open up in the workspace
   reply <text>                       show a message in the workspace's conversation (also readies any draft preview)
   snapshot <#route|url|current> [--live] [--out f]
                                      save one page as a self-contained HTML file in .pinpoint/snaps/
-                                     (--live: the running app / a window on config.snapshot.cdpPort; current = as it is)
+                                     (--live: the running app / whatever listens on config.capture.port; current = as it is)
   propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r] [--force]
                                      make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After)
   slug <title>                       print the free slug for a title
@@ -129,11 +128,11 @@ async function main() {
       if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .pinpoint/config.json`)
       if (st === 'mine') {
         if (!opt['no-browser']) openBrowser(url)
-        return console.log(`already open: ${url}${opt.dev || opt.build ? '  (switch between Live and Build in the workspace header)' : ''}`)
+        return console.log(`already open: ${url}`)
       }
-      const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : opt.desktop ? 'desktop' : undefined)
+      const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : undefined)
       await startServer(p, cfg, { mode })
-      console.log(`Pinpoint workspace: ${url}  (${mode === 'desktop' ? 'Desktop view: snapshots of your desktop app' : mode === 'dev' ? `Browser view: the dev server at ${cfg.dev.url}` : 'Browser view: the build'})`)
+      console.log(`Pinpoint workspace: ${url}  (${mode === 'dev' ? `the dev server at ${cfg.dev.url}` : 'the build'})`)
       if (mode === 'dev') {
         if (!(await devUp(cfg))) console.log(`the dev server was not running: started "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (output: .pinpoint/dev.log); the workspace shows it once it is up`)
       } else if (mode === 'build' && !existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "pinpoint build" (the workspace reloads when it lands)')

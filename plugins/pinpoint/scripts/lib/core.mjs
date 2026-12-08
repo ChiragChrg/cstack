@@ -73,7 +73,7 @@ export function readState(p) {
   if (existsSync(p.state)) {
     try { s = JSON.parse(readFileSync(p.state, 'utf8')) } catch { s = {} }
   }
-  for (const k of ['items', 'notes', 'messages']) if (!Array.isArray(s[k])) s[k] = []
+  for (const k of ['items', 'notes', 'messages', 'captures']) if (!Array.isArray(s[k])) s[k] = []
   return s
 }
 export function writeState(p, s) {

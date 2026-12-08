@@ -1,6 +1,6 @@
-// `pinpoint snapshot`: one page of the app as a self-contained HTML file in .pinpoint/snaps/snap-<route>.html, through the Chrome
+// `pinpoint snapshot` and the workspace's Capture: one page as a self-contained HTML file in .pinpoint/snaps/, through the Chrome
 // DevTools protocol (Node 22's built-in WebSocket; no Playwright). Three ways in:
-//  - attach: something already listens on config.snapshot.cdpPort (the running desktop window: WebView2 / Electron
+//  - attach: something already listens on config.capture.port (a desktop app's web view: WebView2 / Electron
 //    started with a remote-debugging port, or a Chrome you started with one) → real data, the page as it is
 //  - build:  the static build in .pinpoint/app/, through the Pinpoint server, in a headless Chrome/Edge
 //  - live:   config.snapshot.url (a running dev server) in a headless Chrome/Edge
@@ -144,7 +144,7 @@ export function snapshotName(route) {
 
 export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 1440, height = 900, live = false } = {}) {
   const route = unmangleRoute(rawRoute)
-  const cdpPort = cfg.snapshot?.cdpPort
+  const cdpPort = cfg.capture ? cfg.capture.port : cfg.snapshot?.cdpPort // the page Capture attaches to (a debugging port)
   let attach = false
   if ((live || cfg.source === 'snapshot') && cdpPort) {
     try { await getJson(`http://127.0.0.1:${cdpPort}/json/version`, 800); attach = true } catch {}

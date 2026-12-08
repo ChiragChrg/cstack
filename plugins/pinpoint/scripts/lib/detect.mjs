@@ -51,30 +51,26 @@ export function detect(root) {
     name: basename(root),
     source: 'build', // build | dev | snapshot | screenshots
     build: null, // { cwd, cmd, env? }   cmd/env may use {out}
-    snapshot: { url: null, cdpPort: null, routes: ['/'] },
+    snapshot: { url: null, routes: ['/'] },
+    capture: { url: null, port: null }, // Capture's defaults: the last address and debugging port used
     verify: null,
     serve: { port: portFor(root) },
     notes: [],
   }
-  // a desktop shell around a web view: snapshot its real window through the debugging port
+  // a desktop shell around a web view: its real window can be captured through a debugging port
   const wails = existsSync(join(root, 'wails.json')) || (existsSync(join(root, 'Taskfile.yml')) && /wails3?/.test(readFileSync(join(root, 'Taskfile.yml'), 'utf8')))
   const tauri = existsSync(join(root, 'src-tauri'))
   const electron = packageDirs(root).some((d) => {
     const p = readJson(join(d, 'package.json')) || {}
     return !!({ ...p.dependencies, ...p.devDependencies }).electron
   })
-  if (wails || tauri) {
-    cfg.snapshot.cdpPort = 9222
-    // what the workspace's Desktop view tells the person to run (WebView2 on Windows)
-    cfg.snapshot.start = 'set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222, then start the app'
+  if (wails || tauri || electron) {
+    cfg.capture.port = 9222
     cfg.notes.push(
-      'Desktop web view: for real-data snapshots start the app with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (Windows WebView2); the static build runs on whatever the frontend does without its backend.',
+      wails || tauri
+        ? 'Desktop app: to capture its real window, start it with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (Windows WebView2), then Capture → From a running app.'
+        : 'Electron app: to capture its real window, start it with --remote-debugging-port=9222, then Capture → From a running app.',
     )
-  }
-  if (electron) {
-    cfg.snapshot.cdpPort = 9222
-    cfg.snapshot.start = 'start the app with --remote-debugging-port=9222'
-    cfg.notes.push('Electron: start it with --remote-debugging-port=9222 for real-data snapshots.')
   }
 
   for (const dir of packageDirs(root)) {
