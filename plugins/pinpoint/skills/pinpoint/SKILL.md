@@ -74,18 +74,34 @@ together):
    (`reply` also readies any preview still a draft.)
 - A note starting with `!` skips the preview: go straight to **Approve**.
 - A question rather than a change: answer it in the reply, no preview.
+- `options: <n>` on the note, or the note asking for options in words ("show me 2 ways", "a few options"): make
+  variants (OPTIONS below). Otherwise always one preview: never make variants nobody asked for.
+
+### OPTIONS (variants of one change)
+1. Work out `n` really different approaches for this note and this element: different layouts, placements,
+   treatments or interactions, never the same idea with another value (a colour or a size alone is not a variant).
+   Name each for its approach in a few words ("Ghost button", "Moved to the toolbar", "Inline error"). The names
+   come from this note; nothing is fixed. `n` is the note's `options`, or the number asked for in words (2 to 4;
+   "a few" = 3).
+2. `$LM propose --title "…" --from <page as it was> --notes '…' --variants <n> --labels "<A>|<B>|<C>"`. It writes
+   `<slug>.html` (A), `<slug>.b.html`, `<slug>.c.html`…, each a whole proposal from the same Before. Make each
+   variant's change in its own file, as for one preview (`data-pinpoint-changed` on what changed).
+3. `$LM ready <slug>` only when every variant is done. Reply naming the variants in one line.
 
 ### AREA (a box dragged over part of the page)
 Like a PIN, for a region: `selector`/`tag` name the smallest element holding the box, `box:` is its position, and
 each `- <tag> "text"  selector` line is an element inside it (a dozen at most). The note is about all of them
 together (spacing, alignment, layout). Answer it as a PIN, marking every changed element `data-pinpoint-changed`.
 
-### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>"
+### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>" (", variant <id>" when it has variants)
 A change to that preview. Edit the After part of the same `<slug>.html` (never a new file),
 `$LM state note <slug> "<the note>"`. An open preview reloads by itself. Reply with what changed.
+With a variant, edit only that variant's file (`<slug>.<id>.html`, `<slug>.html` for a) and add `--variant <id>`,
+unless the note asks for the change in all of them.
 
 ### APPROVE preview "<slug>"
-1. `$LM state set <slug> approved`. If the approval carries a note, apply it as part of the change.
+1. `$LM state set <slug> approved` (`--variant <id>` when it names one: implement that variant's After, the
+   others stay as the record). If the approval carries a note, apply it as part of the change.
 2. Find the source: grep for the element's text, the class names in the selector and HTML, and the route's page
    component. Implement the change so the real UI matches the preview's After part; touch only what it needs.
 3. Run `config.verify` if set; fix what it reports in the files you changed.
@@ -95,7 +111,8 @@ A change to that preview. Edit the After part of the same `<slug>.html` (never a
    and propose a commit message in the user's format. Do not commit.
 
 ### DISCARD preview "<slug>"
-`$LM state set <slug> discarded`. Keep the file (it is the record). One-line reply.
+`$LM state set <slug> discarded`. Keep the file (it is the record). One-line reply. With `, variant <id>`:
+`$LM state set <slug> discarded --variant <id>` drops only that one (the last one left discards the preview).
 
 ### SCREENSHOT
 The note lists `image: .pinpoint/shots/…` files and where in the app they are. Read the images, then the same loop

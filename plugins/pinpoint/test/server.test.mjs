@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { paths, readState, writeState, updateState } from '../scripts/lib/core.mjs'
-import { proposalHtml, propose, parseNotes, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
+import { paths, readState, writeState, updateState, setVariantStatus } from '../scripts/lib/core.mjs'
+import { proposalHtml, propose, parseNotes, parseVariants, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
 
@@ -54,6 +54,37 @@ test('propose writes <slug>.html flat in .pinpoint and a pending item; refuses t
   await assert.rejects(propose(p, {}, { title: 'y', from: 'snap-missing.html' }), /no page/)
   const r2 = await propose(p, {}, { title: 'Sidebar: compact nav', from: 'pin-n1.html' })
   assert.equal(r2.slug, 'sidebar-compact-nav-2')
+})
+
+test('variants: one file per variant with the labels written for the note; approve one, discard one, the last discards all', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  writeFileSync(join(p.snaps, 'pin-n1.html'), PAGE)
+  const r = await propose(p, {}, { title: 'Projects: quieter button', from: 'pin-n1.html', variants: '3', labels: 'Ghost button|Outline|Moved to the toolbar' })
+  assert.deepEqual(r.files.map((f) => f.split(/[\\/]/).pop()), ['projects-quieter-button.html', 'projects-quieter-button.b.html', 'projects-quieter-button.c.html'])
+  const it = readState(p).items[0]
+  assert.deepEqual(it.variants.map((v) => [v.id, v.label, v.file]), [['a', 'Ghost button', 'projects-quieter-button.html'], ['b', 'Outline', 'projects-quieter-button.b.html'], ['c', 'Moved to the toolbar', 'projects-quieter-button.c.html']])
+  assert.equal(it.ready, false)
+  assert.match(readFileSync(join(p.dir, 'projects-quieter-button.c.html'), 'utf8'), /"variant":{"id":"c","label":"Moved to the toolbar"}/)
+  // labels are the note's own; the count must match, 2 to 4
+  assert.deepEqual(parseVariants('2', '["Tabs","Two columns"]').map((v) => v.label), ['Tabs', 'Two columns'])
+  assert.equal(parseVariants(undefined, 'x'), null)
+  assert.throws(() => parseVariants('3', 'a|b'), /needs 3 names/)
+  assert.throws(() => parseVariants('5', 'a|b|c|d|e'), /2 to 4/)
+  // a plain preview has no variants
+  await propose(p, {}, { title: 'Plain', from: 'pin-n1.html' })
+  assert.equal(readState(p).items[1].variants, undefined)
+  // discard one, approve another; discarding every one discards the preview
+  updateState(p, (s) => setVariantStatus(s, 'projects-quieter-button', 'a', 'discarded'))
+  let st = readState(p).items[0]
+  assert.deepEqual([st.status, st.variants[0].discarded], ['pending', true])
+  updateState(p, (s) => setVariantStatus(s, 'projects-quieter-button', 'b', 'approved'))
+  st = readState(p).items[0]
+  assert.deepEqual([st.status, st.chosen], ['approved', 'b'])
+  const q = await propose(p, {}, { title: 'Two ways', from: 'pin-n1.html', variants: 2, labels: 'One|Two' })
+  updateState(p, (s) => { setVariantStatus(s, q.slug, 'a', 'discarded'); setVariantStatus(s, q.slug, 'b', 'discarded') })
+  assert.equal(readState(p).items.find((x) => x.slug === q.slug).status, 'discarded')
+  assert.throws(() => updateState(p, (s) => setVariantStatus(s, q.slug, 'z', 'discarded')), /no variant "z"/)
 })
 
 test('notes: JSON array, single object, or plain text', () => {
@@ -244,6 +275,16 @@ test('server: writes need the token and the same origin; a pin saves its page; s
     assert.equal(area.elements.length, 12)
     assert.deepEqual(Object.keys(area.elements[0]), ['selector', 'tag', 'text'])
     assert.equal(area.elements[0].text.length, 80)
+    // options asked for on a pin (2 to 4), and the variant a note or an answer is about
+    const opt = await (await post('notes', { kind: 'pin', note: 'options please', tag: 'div', variants: 3 })).json()
+    assert.equal(opt.variants, 3)
+    const nine = await (await post('notes', { kind: 'pin', note: 'x', tag: 'div', variants: 9 })).json()
+    assert.equal(nine.variants, undefined)
+    const onB = await (await post('notes', { kind: 'pin-preview', slug: 's', note: 'y', tag: 'p', variant: 'b', label: 'Outline' })).json()
+    assert.deepEqual([onB.variant, onB.label], ['b', 'Outline'])
+    const bad = await (await post('notes', { kind: 'pin-preview', slug: 's', note: 'y', tag: 'p', variant: 'b"><x' })).json()
+    assert.equal(bad.variant, undefined)
+    for (const n of [opt, nine, onB, bad]) await fetch(`${base}/__pinpoint/api/notes/${n.id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })
     // images on a pin: saved as files (4 at most, images only), the note keeps their paths
     const png = 'data:image/png;base64,' + Buffer.from('png').toString('base64')
     const imgs = [{ name: 'Ref 1', dataUrl: png }, { name: 'x', dataUrl: 'data:text/html;base64,PGI+' }, ...Array.from({ length: 5 }, () => ({ name: 'more', dataUrl: png }))]

@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { addMessage, ensureDir, ensureIgnored, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
+import { addMessage, ensureDir, ensureIgnored, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, setVariantStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
 import { detect, setDev } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
 import { appMode, devUp, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
@@ -30,11 +30,14 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
                                      save one page as a self-contained HTML file in .pinpoint/snaps/
                                      (--live: the running app / whatever listens on config.capture.port; current = as it is)
   propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r] [--force]
-                                     make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After)
+          [--variants <2-4> --labels "<one|two|three>"]
+                                     make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After);
+                                     with --variants, one file per variant (<slug>.html, <slug>.b.html, …), each labelled
   slug <title>                       print the free slug for a title
   state list [--all]                 pending previews (all with --all)
-  state set <slug> <status>          pending | approved | implemented | discarded (non-pending = archived)
-  state note <slug> <text>           add a note to a preview
+  state set <slug> <status> [--variant <id>]  pending | approved | implemented | discarded (non-pending = archived);
+                                     with --variant: approve that variant, or discard just it
+  state note <slug> <text> [--variant <id>]  add a note to a preview (or one of its variants)
   where                              print the paths`
 
 function args(argv) {
@@ -68,14 +71,15 @@ export function formatNote(n, i) {
   const out = []
   const head =
     n.kind === 'action'
-      ? `${(n.action || '').toUpperCase()} preview "${n.slug}"${n.title ? ` (${n.title})` : ''}`
+      ? `${(n.action || '').toUpperCase()} preview "${n.slug}"${n.variant ? `, variant ${n.variant}${n.label ? ` "${n.label}"` : ''}` : ''}${n.title ? ` (${n.title})` : ''}`
       : n.kind === 'shot'
         ? `SCREENSHOT${n.where ? ` · ${n.where}` : ''}`
         : n.kind === 'area'
-          ? `AREA${n.slug ? ` ON PREVIEW "${n.slug}"` : ''} · ${n.route || '/'} · ${(n.elements || []).length} element(s) in <${n.tag}>`
-        : `${n.kind === 'pin-preview' ? `PIN ON PREVIEW "${n.slug}"` : 'PIN'} · ${n.route || '/'} · <${n.tag}>${n.text ? ` "${String(n.text).slice(0, 80)}"` : ''}`
+          ? `AREA${n.slug ? ` ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : ''} · ${n.route || '/'} · ${(n.elements || []).length} element(s) in <${n.tag}>`
+        : `${n.kind === 'pin-preview' ? `PIN ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : 'PIN'} · ${n.route || '/'} · <${n.tag}>${n.text ? ` "${String(n.text).slice(0, 80)}"` : ''}`
   out.push(`[${i}] ${head}   (id ${n.id})`)
   if (n.note) out.push(`    note: ${String(n.note).replace(/\n/g, '\n          ')}`)
+  if (n.variants) out.push(`    options: ${n.variants} (make ${n.variants} different variants of this change, each named for its approach)`)
   if (n.selector) out.push(`    selector: ${n.selector}`)
   if (n.html) out.push(`    html: ${n.html}`)
   if (n.rect) out.push(`    ${n.kind === 'area' ? 'box' : 'at'}: ${n.rect.x},${n.rect.y} ${n.rect.w}x${n.rect.h} in ${n.viewport?.w}x${n.viewport?.h}`)
@@ -224,14 +228,15 @@ async function main() {
         return
       }
       if (sub === 'set') {
-        const it = updateState(p, (s) => setStatus(s, slug, more[0]))
-        return console.log(`${it.slug}: ${it.status}`)
+        const variant = typeof opt.variant === 'string' ? opt.variant.toLowerCase() : null
+        const it = updateState(p, (s) => (variant ? setVariantStatus(s, slug, variant, more[0]) : setStatus(s, slug, more[0])))
+        return console.log(`${it.slug}: ${it.status}${variant ? ` (variant ${variant}: ${more[0]})` : ''}`)
       }
       if (sub === 'note') {
         updateState(p, (s) => {
           const it = s.items.find((x) => x.slug === slug)
           if (!it) throw new Error(`no preview "${slug}"`)
-          upsertItem(s, { slug, notes: [...(it.notes || []), { note: more.join(' '), at: new Date().toISOString() }] })
+          upsertItem(s, { slug, notes: [...(it.notes || []), { note: more.join(' '), at: new Date().toISOString(), ...(typeof opt.variant === 'string' ? { variant: opt.variant.toLowerCase() } : {}) }] })
         })
         return console.log(`${slug}: note added`)
       }

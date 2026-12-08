@@ -60,6 +60,10 @@ Notes wait in the panel until you press **Send to Agent**, so you can collect se
 Claude's replies show in the same panel. Start a note with `!` to skip the preview and have it implemented straight
 away.
 
+Not sure which way to go? Turn on **Options** in the note (2 or 3), or ask for options in words: Claude makes that
+many genuinely different variants, each named for its approach. Pick one on the preview card or with the A / B / C
+tabs on the stage, then **Approve** it; discarding one keeps the others. Options are off unless you ask.
+
 ### Where your app runs
 
 Pinpoint shows whatever address is in `dev.url`, local or not. To set it by hand (Claude does this when it asks):

@@ -113,6 +113,19 @@
   .pop-imgs img, .note-imgs img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block }
   .pop-imgs button { position: absolute; top: 2px; right: 2px; border: 0; background: rgba(0, 0, 0, .72); color: #fff; border-radius: 4px; width: 16px; height: 16px; padding: 0; line-height: 16px; font-size: 12px }
   .pop-attach { width: 26px; height: 26px; position: relative }
+  .opt-seg { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px }
+  .opt-seg .seg button { padding: 2px 8px; font-size: 11.5px }
+  .opt-seg .seg button[aria-pressed=true] { background: var(--brand); color: #fff }
+  .var-seg { margin-left: 4px }
+  .var-seg button { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .var-seg button i, .vrow button i { font: 600 10.5px var(--mono); color: var(--brand-ink); font-style: normal; margin-right: 5px }
+  .var-seg button[aria-pressed=true] i { color: var(--ink) }
+  .vrow { display: flex; gap: 4px; margin-top: 8px }
+  .vrow button { flex: 1; min-width: 0; border: 1px solid var(--line-2); background: none; border-radius: 7px; padding: 4px 6px; color: var(--ink-2); font-size: 11.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .vrow button:hover { color: var(--ink); border-color: var(--ink-3) }
+  .vrow button[aria-pressed=true] { border-color: var(--brand); background: var(--brand-tint); color: var(--ink) }
+  .vrow button:disabled { text-decoration: line-through; opacity: .5; cursor: default }
+  .badge-n { font: 600 10px var(--mono); color: var(--brand-ink); background: var(--brand-tint); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; white-space: nowrap }
   .pop-attach .n { position: absolute; top: -4px; right: -4px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--brand); color: #fff; font: 600 9px/14px var(--sans); padding: 0 3px }  .issue { position: absolute; z-index: 6; left: 50%; top: 12px; transform: translateX(-50%); width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(245, 165, 36, .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .45); font-size: 12.5px; color: var(--ink-2) }
   .issue .ico { color: var(--pin); margin-top: 2px }
   .issue b { color: var(--ink); font-weight: 600; display: block }
@@ -237,6 +250,7 @@
   <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><defs><linearGradient id="pp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d6af8"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#pp-bg)"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#f5a524" stroke-opacity=".5" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="#f5a524"/><path d="M14.6 14.6l9.6 3.6-4.2 1.6-1.6 4.2z" fill="#ffffff" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/></svg>
   <span class="brand">Pinpoint</span>
   <button type="button" class="back-app" id="back-app" hidden title="Close the preview and show the app"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>App</button>
+  <div class="seg var-seg" id="var-seg" hidden role="group" aria-label="Variants"></div>
   <span class="cap-info" id="cap-info" hidden><span id="cap-label"></span><button type="button" id="cap-again" title="Capture the same page again">Capture again</button></span>
   <span class="grow"></span>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
@@ -291,7 +305,7 @@
         <textarea id="pop-text" placeholder="What should change?"></textarea>
         <div class="pop-imgs" id="pop-imgs" hidden></div>
         <input type="file" id="pop-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
-        <div class="pop-foot"><button type="button" class="icon-btn pop-attach" id="pop-attach" title="Attach images (or paste / drop them here)" aria-label="Attach images"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><span class="muted" style="font-size:11px">Enter to add · paste or drop images</span><span class="sp"></span><button type="button" class="btn pri" id="pop-add">Add</button></div>
+        <div class="pop-foot"><button type="button" class="icon-btn pop-attach" id="pop-attach" title="Attach images (or paste / drop them here)" aria-label="Attach images"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><span class="opt-seg" title="Ask for 2 or 3 different variants of this change, instead of one preview"><span>Options</span><span class="seg" id="pop-opts" role="group" aria-label="Variants"><button type="button" data-n="0" aria-pressed="true">Off</button><button type="button" data-n="2" aria-pressed="false">2</button><button type="button" data-n="3" aria-pressed="false">3</button></span></span><span class="sp"></span><button type="button" class="btn pri" id="pop-add">Add</button></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -358,11 +372,23 @@
   const capOf = (id) => (S.captures || []).find((c) => 'cap:' + c.id === id)
   const openable = (id) => isCap(id) ? !!capOf(id) : S.items.some((x) => x.slug === id && x.status === 'pending' && isReady(x))
   const queued = () => S.notes.filter((n) => n.status === 'queued')
+  const vpick = {}
+  const liveVariants = (it) => (it?.variants || []).filter((v) => !v.discarded)
+  function pickedOf(slug) {
+    const vs = liveVariants(S.items.find((x) => x.slug === slug))
+    return vs.find((v) => v.id === vpick[slug]) || vs[0] || null
+  }
+  const fileOf = (it) => pickedOf(it.slug)?.file || it.file || it.slug + '.html'
+  function pickVariant(slug, id) {
+    vpick[slug] = id
+    if (current === slug) { frame.src = srcFor(slug); if (compare) frameB.src = srcFor(slug) }
+    drawTabs(); drawPanel()
+  }
   function srcFor(id) {
     if (id === 'app') return S.hasBuild ? '/' : null
     if (isCap(id)) { const c = capOf(id); return c ? '/__pinpoint/snaps/' + encodeURIComponent(c.file) : null }
     const it = S.items.find((x) => x.slug === id)
-    return it ? '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
+    return it ? '/__pinpoint/p/' + encodeURIComponent(fileOf(it)) : null
   }
   function show(id) {
     if (id !== 'app' && !openable(id)) id = 'app'
@@ -384,6 +410,14 @@
   function drawTabs() {
     drawIssue()
     $('#back-app').hidden = current === 'app'
+    const vit = current !== 'app' && S.items.find((x) => x.slug === current)
+    const vs = liveVariants(vit)
+    const seg = $('#var-seg')
+    seg.hidden = vs.length < 2
+    if (!seg.hidden) {
+      const on = pickedOf(current)?.id
+      seg.innerHTML = vs.map((v) => '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === on) + '" title="' + esc(v.label) + '"><i>' + esc(v.id.toUpperCase()) + '</i>' + esc(v.label) + '</button>').join('')
+    }
     for (const c of document.querySelectorAll('#pbody .pcard')) c.classList.toggle('viewing', c.dataset.slug === current)
     // a capture: where it came from, how old it is, and a way to take it again
     const cap = isCap(current) && capOf(current)
@@ -396,6 +430,7 @@
   }
   setInterval(drawTabs, 30000)
   $('#back-app').onclick = () => show('app')
+  $('#var-seg').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) pickVariant(current, b.dataset.id) }
   $('#reload').onclick = () => {
     try { frame.contentWindow.location.reload() } catch { frame.src = frame.src }
   }
@@ -568,8 +603,17 @@
     $('#pop-text').placeholder = current === 'app' ? 'What should change?' : 'What should change in this preview?'
     const ta = $('#pop-text'); ta.value = ''; ta.focus()
     popImgs.splice(0); drawPopImgs()
+    setPopOpts(0)
   }
   function closePop() { pop.style.display = 'none'; target = null; area = null; hideBox(); if (!active()) hideHl(); popImgs.splice(0); drawPopImgs() }
+
+  // Options: how many variants this note asks for (Off = one preview, as always); set again for every pin
+  let popOpts = 0
+  function setPopOpts(n) {
+    popOpts = n
+    for (const b of document.querySelectorAll('#pop-opts button')) b.setAttribute('aria-pressed', String(Number(b.dataset.n) === n))
+  }
+  $('#pop-opts').onclick = (e) => { const b = e.target.closest('button[data-n]'); if (b) { setPopOpts(Number(b.dataset.n)); $('#pop-text').focus() } }
 
   // images on a note: a reference, a mock-up, the screen it should look like (pasted, dropped or picked; up to 4)
   const POP_IMAGES = 4
@@ -630,6 +674,8 @@
       rect: area ? area.rect : { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }, viewport: { w: w.innerWidth, h: w.innerHeight }, note: text,
       ...(area ? { elements: area.elements.slice(0, 12).map((x) => ({ selector: cssPath(x), tag: x.tagName.toLowerCase(), text: label(x).slice(0, 80) })) } : {}),
       ...(popImgs.length ? { images: popImgs.slice() } : {}),
+      ...(popOpts ? { variants: popOpts } : {}),
+      ...(current !== 'app' && pickedOf(current) ? { variant: pickedOf(current).id } : {}),
     }
     const add = $('#pop-add')
     add.disabled = true; add.textContent = 'Saving…'
@@ -731,12 +777,13 @@
       : n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
       : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
         : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}` : ''
+  const optsOf = (n) => (n.variants ? ' · ' + n.variants + ' options' : n.variant && n.kind !== 'action' ? ' · variant ' + n.variant.toUpperCase() : '')
   const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`
 
   function queuedCard(n) {
     const el = document.createElement('div')
     el.className = 'note'
-    el.innerHTML = `${chip(where(n), n.route || '')}<div class="text"></div>
+    el.innerHTML = `${chip(where(n) + optsOf(n), n.route || '')}<div class="text"></div>
       <div class="tools"><button type="button" data-a="edit" title="Edit">${ICON.edit}</button><button type="button" data-a="rm" title="Remove">${ICON.trash}</button></div>`
     $('.text', el).textContent = n.note || (n.kind === 'action' ? '' : '')
     if (!n.note) $('.text', el).remove()
@@ -841,24 +888,35 @@
     const d = document.createElement('div'); d.className = 'pcard' + (current === it.slug ? ' viewing' : ''); d.dataset.slug = it.slug
     // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
     const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
-    d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
+    d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(fileOf(it))}"></iframe></button>
       <div class="in"><h3></h3><ul></ul>
       <textarea hidden placeholder="What should change?"></textarea>
       <div class="acts"></div></div>`
     $('h3', d).textContent = it.title || it.slug
+    const all = it.variants || []
+    if (all.length) $('h3', d).insertAdjacentHTML('beforeend', '<span class="badge-n">' + all.length + ' options</span>')
     const ul = $('ul', d)
     for (const n of (it.notes || []).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ul.appendChild(li) }
     if (!isReady(it)) {
-      $('.thumb', d).outerHTML = '<div class="thumb wait"><span><i class="spin" aria-hidden="true"></i>Preparing preview…</span></div>'
-      $('.acts', d).innerHTML = '<span class="state">The agent is making this change. You can open it once it is ready.</span>'
+      $('.thumb', d).outerHTML = '<div class="thumb wait"><span><i class="spin" aria-hidden="true"></i>' + (all.length ? 'Preparing ' + all.length + ' options…' : 'Preparing preview…') + '</span></div>'
+      $('.acts', d).innerHTML = '<span class="state">' + (all.length ? 'The agent is making ' + all.length + ' options. You can open them once all are ready.' : 'The agent is making this change. You can open it once it is ready.') + '</span>'
       return d
     }
     const th = $('.thumb', d), fr = $('iframe', th)
     new ResizeObserver(() => { fr.style.transform = `scale(${th.clientWidth / 1440})` }).observe(th)
     th.onclick = () => show(it.slug)
+    const picked = pickedOf(it.slug)
+    if (all.length) {
+      const row = document.createElement('div')
+      row.className = 'vrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Variants')
+      row.innerHTML = all.map((v) => '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === picked?.id) + '"' + (v.discarded ? ' disabled title="Discarded"' : ' title="' + esc(v.label) + '"') + '><i>' + esc(v.id.toUpperCase()) + '</i>' + esc(v.label) + '</button>').join('')
+      row.onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b && !b.disabled) pickVariant(it.slug, b.dataset.id) }
+      $('textarea', d).before(row)
+    }
     const acts = $('.acts', d)
     if (answer) {
-      const done = { approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[answer.action] || answer.action
+      const vnote = answer.variant ? ' ' + answer.variant.toUpperCase() : ''
+      const done = ({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[answer.action] || answer.action) + (answer.action === 'modify' ? '' : vnote)
       const working = { approve: 'Agent is implementing it', modify: 'Agent is updating the preview', discard: 'Agent is archiving it' }[answer.action] || ''
       acts.innerHTML = `<button type="button" class="btn ${answer.action === 'approve' ? 'ok' : ''}" disabled>${answer.action === 'approve' ? '✓ ' : ''}${esc(done)}</button>
         <span class="state">${answer.status === 'queued' ? 'Sends with your notes' : esc(working)}</span><span class="sp"></span>
@@ -867,7 +925,8 @@
       if (u) u.onclick = async () => { await api('notes/' + answer.id, { method: 'DELETE' }); refresh(true) }
       return d
     }
-    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard</button>'
+    const vl = picked ? ' ' + picked.id.toUpperCase() : ''
+    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve' + vl + '</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + vl + '</button>'
     const ta = $('textarea', d)
     acts.onclick = async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return
@@ -875,7 +934,7 @@
       if (action === 'modify' && ta.hidden) { ta.hidden = false; ta.focus(); b.textContent = 'Send change'; b.classList.add('pri'); return }
       const note = ta.value.trim()
       if (action === 'modify' && !note) return ta.focus()
-      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note: action === 'modify' ? note : '' }) })
+      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note: action === 'modify' ? note : '', ...(picked ? { variant: picked.id, label: picked.label } : {}) }) })
       toast({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[action] + ' · sends with your notes')
       refresh(true)
     }
@@ -987,6 +1046,8 @@
   async function refresh(force) {
     try { S = await api('state') } catch { return }
     if (current !== 'app' && !openable(current)) show('app')
+    // the variant on the stage was discarded: show the one now picked
+    else if (current !== 'app' && !isCap(current) && frame.getAttribute('src') !== srcFor(current)) { frame.src = srcFor(current); if (compare) frameB.src = srcFor(current) }
     const nowReady = pending().filter(isReady).map((x) => x.slug)
     if (readySeen) for (const it of pending()) if (isReady(it) && !readySeen.includes(it.slug)) toast('Preview ready: ' + (it.title || it.slug))
     readySeen = nowReady
@@ -1000,7 +1061,7 @@
   es.addEventListener('change', (e) => {
     const files = JSON.parse(e.data).files || []
     refresh()
-    if (current !== 'app' && files.some((f) => f === current + '.html')) {
+    if (current !== 'app' && files.some((f) => f === fileOf(S.items.find((x) => x.slug === current) || { slug: current }))) {
       frame.src = srcFor(current)
       if (compare) frameB.src = srcFor(current)
       toast('Preview updated')

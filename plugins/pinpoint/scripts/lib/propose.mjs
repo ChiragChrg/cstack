@@ -86,11 +86,30 @@ export function proposalHtml(page, meta) {
   return head + body + html.slice(m.index + m[0].length)
 }
 
+/** Variants of one preview: ids a, b, c, d; A is <slug>.html, the others <slug>.<id>.html. */
+export const VARIANT_IDS = ['a', 'b', 'c', 'd']
+export const variantFile = (slug, id) => (id === 'a' ? `${slug}.html` : `${slug}.${id}.html`)
+
+/** --variants <n> --labels "One|Two|Three" (or a JSON array): n is 2 to 4, one label each, written for this note. */
+export function parseVariants(n, labels) {
+  if (n === undefined || n === true || n === false) return null
+  const count = Number(n)
+  if (!Number.isInteger(count) || count < 2 || count > VARIANT_IDS.length) throw new Error('--variants is 2 to 4')
+  let list = []
+  if (labels && labels !== true) {
+    try { const v = JSON.parse(labels); if (Array.isArray(v)) list = v } catch { list = String(labels).split(String(labels).includes('|') ? '|' : ',') }
+  }
+  list = list.map((x) => String(x).trim().slice(0, 40)).filter(Boolean)
+  if (list.length !== count) throw new Error(`--labels needs ${count} names, one per variant, saying how each differs`)
+  return list.map((label, i) => ({ id: VARIANT_IDS[i], label }))
+}
+
 export async function propose(p, cfg, opt) {
   const title = String(opt.title || '').trim()
   if (!title) throw new Error('--title is required')
   const s = readState(p)
   const slug = opt.slug && opt.slug !== true ? String(opt.slug) : uniqueSlug(title, takenSlugs(p, s))
+  const variants = parseVariants(opt.variants, opt.labels)
   const file = join(ensureDir(p.dir), `${slug}.html`)
   if (existsSync(file) && !opt.force) throw new Error(`${slug}.html exists: edit it (a revision), or pass --force to start it over`)
   const { snapshot, isRouteLike, unmangleRoute } = await import('./snapshot.mjs')
@@ -102,8 +121,15 @@ export async function propose(p, cfg, opt) {
   const notes = parseNotes(opt.notes)
   const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="pinpoint-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
   const meta = { slug, title, route, notes, from: base.replace(p.root, '').replace(/\\/g, '/').replace(/^\//, ''), created: new Date().toISOString() }
-  writeFileSync(file, proposalHtml(readFileSync(base, 'utf8'), meta))
-  upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending', ready: false }) // a draft until the agent has made the change (`ready`)
+  const page = readFileSync(base, 'utf8')
+  // one file per variant, each a whole proposal from the same Before
+  const files = (variants || [{ id: 'a' }]).map((v) => {
+    const f = join(p.dir, variantFile(slug, v.id))
+    writeFileSync(f, proposalHtml(page, variants ? { ...meta, variant: v } : meta))
+    return f
+  })
+  upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending', ready: false, // a draft until the agent has made the change (`ready`)
+    variants: variants ? variants.map((v) => ({ ...v, file: variantFile(slug, v.id) })) : undefined })
   writeState(p, s)
-  return { slug, file }
+  return { slug, file, files }
 }

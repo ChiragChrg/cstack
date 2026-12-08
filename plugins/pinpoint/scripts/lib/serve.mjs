@@ -99,6 +99,11 @@ function pick(body) {
   // an area's elements: only their selector, tag and text, a dozen at most
   if (Array.isArray(body.elements)) o.elements = body.elements.slice(0, 12).map((e) => ({ selector: String(e?.selector || '').slice(0, 300), tag: String(e?.tag || '').slice(0, 20), text: String(e?.text || '').slice(0, 80) }))
   if (o.note) o.note = String(o.note).slice(0, 4000)
+  // variants: how many the person asked for (2 to 4), or which one a note or an answer is about
+  const n = Number(body.variants)
+  if (Number.isInteger(n) && n >= 2 && n <= 4) o.variants = n
+  if (/^[a-d]$/.test(String(body.variant || ''))) o.variant = String(body.variant)
+  if (o.variant && body.label) o.label = String(body.label).slice(0, 40)
   return o
 }
 

@@ -116,6 +116,22 @@ export function setStatus(s, slug, status) {
   return it
 }
 
+/** A preview with variants: approving names the one chosen; discarding one leaves the rest (the last one discards the preview). */
+export function setVariantStatus(s, slug, id, status) {
+  const it = s.items.find((x) => x.slug === slug)
+  if (!it) throw new Error(`no item "${slug}"`)
+  const v = (it.variants || []).find((x) => x.id === id)
+  if (!v) throw new Error(`"${slug}" has no variant "${id}"`)
+  if (status === 'approved' || status === 'implemented') {
+    it.chosen = id
+    return setStatus(s, slug, status)
+  }
+  if (status !== 'discarded') throw new Error('a variant is approved, implemented or discarded')
+  v.discarded = true
+  it.updated = new Date().toISOString()
+  return it.variants.every((x) => x.discarded) ? setStatus(s, slug, 'discarded') : it
+}
+
 export function addMessage(s, text, from = 'claude') {
   const m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from, text: String(text), at: new Date().toISOString() }
   s.messages.push(m)
