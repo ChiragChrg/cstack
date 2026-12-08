@@ -1,0 +1,180 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { paths, readState, writeState } from '../scripts/lib/core.mjs'
+import { proposalHtml, propose, parseNotes, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
+import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
+import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'livemark-'))
+const CLI = fileURLToPath(new URL('../scripts/livemark.mjs', import.meta.url))
+const PAGE = '<!doctype html>\n<html class="dark"><head><style>body{margin:0}</style></head><body class="x"><div id="root"><button>Go</button></div><script data-livemark-pin>old</script></body></html>'
+
+test('proposal: body stays in place between the after markers, a before copy, meta, no old scripts', () => {
+  const h = proposalHtml(PAGE, { slug: 's', title: 'T', notes: [{ note: 'n' }] })
+  assert.ok(h.indexOf(AFTER_START) < h.indexOf('<div id="root">') && h.indexOf('<div id="root">') < h.indexOf(AFTER_END))
+  assert.match(h, /<body class="x">/)
+  assert.match(h, /<template id="livemark-before">\s*<div id="root"><button>Go<\/button><\/div>\s*<\/template>/)
+  assert.match(h, /<script type="application\/json" id="livemark-meta">\{"slug":"s"/)
+  assert.ok(!h.includes('>old<'))
+  assert.match(h, /window\.livemarkView = /)
+})
+
+test('a proposal made from a proposal starts from its After and does not nest', () => {
+  const first = proposalHtml(PAGE, { slug: 's', title: 'T' }).replace('<button>Go</button>\n' + AFTER_END, '<button>Went</button>\n' + AFTER_END)
+  const after = first.replace(/(livemark:after \(edit the change here\) -->\s*<div id="root">)<button>Go<\/button>/, '$1<button>Went</button>')
+  const again = proposalHtml(after, { slug: 't', title: 'U' })
+  assert.equal(again.match(/<script data-livemark-proposal>/g).length, 1)
+  assert.equal(again.match(/id="livemark-meta"/g).length, 1)
+  assert.equal(again.match(/<template id="livemark-before">/g).length, 1)
+  assert.match(again, /<template id="livemark-before">\s*<div id="root"><button>Went<\/button>/)
+})
+
+test('meta JSON cannot close its script tag', () => {
+  const h = proposalHtml(PAGE, { slug: 's', title: '</script><b>x', notes: [] })
+  assert.ok(!/<\/script><b>x/.test(h))
+})
+
+test('propose writes <slug>.html flat in .livemark and a pending item; refuses to overwrite', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  writeFileSync(join(p.snaps, 'pin-n1.html'), PAGE)
+  const r = await propose(p, {}, { title: 'Sidebar: compact nav', from: 'pin-n1.html', notes: '["smaller"]' })
+  assert.equal(r.slug, 'sidebar-compact-nav')
+  assert.ok(existsSync(join(p.dir, 'sidebar-compact-nav.html')))
+  const it = readState(p).items[0]
+  assert.equal(it.status, 'pending')
+  assert.deepEqual(it.notes, [{ note: 'smaller' }])
+  await assert.rejects(propose(p, {}, { title: 'x', slug: 'sidebar-compact-nav', from: 'pin-n1.html' }), /exists/)
+  await assert.rejects(propose(p, {}, { title: 'y', from: 'snap-missing.html' }), /no page/)
+  const r2 = await propose(p, {}, { title: 'Sidebar: compact nav', from: 'pin-n1.html' })
+  assert.equal(r2.slug, 'sidebar-compact-nav-2')
+})
+
+test('notes: JSON array, single object, or plain text', () => {
+  assert.deepEqual(parseNotes('[{"note":"a"},"b"]'), [{ note: 'a' }, { note: 'b' }])
+  assert.deepEqual(parseNotes('just text'), [{ note: 'just text' }])
+  assert.deepEqual(parseNotes(undefined), [])
+})
+
+test('routes: hash for the build, paths for a server, Git Bash mangling undone', () => {
+  assert.equal(targetUrl('http://h/', '/', { hash: true }), 'http://h/')
+  assert.equal(targetUrl('http://h/', '/settings', { hash: true }), 'http://h/#/settings')
+  assert.equal(targetUrl('http://h/', '#/p/1', { hash: true }), 'http://h/#/p/1')
+  assert.equal(targetUrl('http://localhost:3000', '/settings', { hash: false }), 'http://localhost:3000/settings')
+  assert.equal(unmangleRoute('C:/Program Files/Git/settings'), '/settings')
+  assert.equal(unmangleRoute('C:/Program Files/Git/'), '/')
+  assert.equal(unmangleRoute('#/x'), '#/x')
+  assert.equal(unmangleRoute('#C:/Program Files/Git/settings'), '#/settings')
+  assert.equal(unmangleRoute('X:/'), '/x')
+  assert.equal(snapshotName('/'), 'snap-home.html')
+  assert.equal(snapshotName('#/projects/42'), 'snap-projects-42.html')
+})
+
+async function serve() {
+  const p = paths(tmp())
+  mkdirSync(join(p.app, 'assets'), { recursive: true })
+  writeFileSync(join(p.app, 'index.html'), '<!doctype html><title>app</title>')
+  writeFileSync(join(p.app, 'assets', 'a.js'), 'x')
+  const server = await startServer(p, { name: 'demo', source: 'build' }, { port: 0 })
+  const base = `http://127.0.0.1:${server.address().port}`
+  const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__livemark/')).text())[1]
+  const post = (path, body, headers = { 'x-livemark': token, origin: base }) =>
+    fetch(base + '/__livemark/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  return { p, server, base, token, post }
+}
+
+test('server: the app at / with an index fallback, the workspace at /__livemark/, nothing outside', async () => {
+  const { server, base } = await serve()
+  try {
+    assert.equal(await (await fetch(base + '/assets/a.js')).text(), 'x')
+    assert.match(await (await fetch(base + '/settings/profile')).text(), /<title>app<\/title>/)
+    assert.equal((await fetch(base + '/assets/missing.js')).status, 404)
+    assert.notEqual(await (await fetch(base + '/..%2f..%2fconfig.json')).text(), '{}')
+    const ws = await (await fetch(base + '/__livemark/')).text()
+    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build"\}/)
+    assert.match(await (await fetch(base + '/__livemark/capture.js')).text(), /async function livemarkCapture\(win\)/)
+  } finally {
+    server.close()
+  }
+})
+
+test('server: writes need the token and the same origin; a pin saves its page; send marks the queue sent', async () => {
+  const { p, server, base, token, post } = await serve()
+  try {
+    assert.equal((await post('notes', { note: 'x' }, { 'x-livemark': 'nope', origin: base })).status, 403)
+    assert.equal((await post('notes', { note: 'x' }, { 'x-livemark': token, origin: 'http://evil.test' })).status, 403)
+    const r = await post('notes', { kind: 'pin', note: 'smaller', tag: 'button', capture: '<!doctype html><html><body>page</body></html>', junk: 1 })
+    const note = await r.json()
+    assert.equal(note.status, 'queued')
+    assert.equal(note.junk, undefined)
+    assert.equal(note.snapshot, `.livemark/snaps/pin-${note.id}.html`)
+    assert.match(readFileSync(join(p.snaps, `pin-${note.id}.html`), 'utf8'), /page/)
+    // one queued answer per preview
+    await post('notes', { kind: 'action', action: 'approve', slug: 'a' })
+    await post('notes', { kind: 'action', action: 'discard', slug: 'a' })
+    assert.deepEqual(readState(p).notes.filter((n) => n.kind === 'action').map((n) => n.action), ['discard'])
+    const sent = await (await post('send', {})).json()
+    assert.equal(sent.sent, 2)
+    assert.ok(readState(p).notes.every((n) => n.status === 'sent' && n.batch === sent.batch))
+    // a sent note cannot be edited
+    assert.equal((await fetch(`${base}/__livemark/api/notes/${note.id}`, { method: 'DELETE', headers: { 'x-livemark': token, origin: base } })).status, 404)
+  } finally {
+    server.close()
+  }
+})
+
+test('server: screenshots become files and the note carries only their paths', async () => {
+  const { p, server, post } = await serve()
+  try {
+    const png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+    const note = await (await post('shots', { note: 'fix this', where: 'Settings', images: [{ name: '../Evil shot', dataUrl: png }, { dataUrl: 'data:text/html;base64,AAAA' }] })).json()
+    assert.equal(note.images.length, 1)
+    assert.match(note.images[0], /^\.livemark\/shots\/s\d+[0-9a-f]{4}-1-evil-shot\.png$/)
+    assert.ok(!JSON.stringify(readState(p)).includes('base64'))
+    assert.deepEqual(readFileSync(join(p.root, note.images[0])).subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'))
+  } finally {
+    server.close()
+  }
+})
+
+test('each repo gets its own port, and a server only counts as running for its own repo', async () => {
+  const a = portFor('D:/work/one'), b = portFor('D:/work/two')
+  assert.ok(a >= 47300 && a < 47900 && b >= 47300 && b < 47900)
+  assert.equal(portFor('D:/Work/One'), a)
+  const { p, server } = await serve()
+  const cfg = { serve: { port: server.address().port } }
+  try {
+    assert.equal(await isServing(cfg, p.root), 'mine')
+    assert.equal(await isServing(cfg, tmp()), 'other')
+  } finally {
+    server.close()
+  }
+  assert.equal(await isServing(cfg, p.root), false)
+})
+
+test('cli: wait prints the sent notes once and marks them delivered; reply shows a message', () => {
+  const root = tmp()
+  execFileSync('git', ['init', '-q'], { cwd: root })
+  const p = paths(root)
+  mkdirSync(p.dir, { recursive: true })
+  writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
+  writeState(p, { items: [], messages: [], notes: [
+    { id: 'n1', status: 'sent', kind: 'pin', route: '#/s', tag: 'button', text: 'Save', note: 'make it blue', selector: 'main > button', snapshot: '.livemark/snaps/pin-n1.html' },
+    { id: 'n2', status: 'queued', kind: 'pin', note: 'not yet' },
+  ] })
+  const run = (...a) => execFileSync(process.execPath, [CLI, ...a], { cwd: root, encoding: 'utf8' })
+  const out = run('wait', '--timeout', '0')
+  assert.match(out, /\[1\] PIN · #\/s · <button> "Save"/)
+  assert.match(out, /note: make it blue/)
+  assert.match(out, /page as it was: \.livemark\/snaps\/pin-n1\.html/)
+  assert.ok(!out.includes('not yet'))
+  assert.deepEqual(readState(p).notes.map((n) => n.status), ['delivered', 'queued'])
+  assert.match(run('wait', '--timeout', '0'), /nothing sent yet/)
+  run('reply', 'Made', 'a', 'preview')
+  assert.equal(readState(p).messages[0].text, 'Made a preview')
+})

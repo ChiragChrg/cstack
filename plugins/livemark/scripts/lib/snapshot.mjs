@@ -1,16 +1,19 @@
-// `livemark snapshot`: one page of the app as a self-contained HTML file in .lavish/livemark-snaps/snap-<route>.html, through the Chrome
+// `livemark snapshot`: one page of the app as a self-contained HTML file in .livemark/snaps/snap-<route>.html, through the Chrome
 // DevTools protocol (Node 22's built-in WebSocket; no Playwright). Three ways in:
 //  - attach: something already listens on config.snapshot.cdpPort (the running desktop window: WebView2 / Electron
 //    started with a remote-debugging port, or a Chrome you started with one) → real data, the page as it is
-//  - build:  the static build in app/, through the livemark asset server, in a headless Chrome/Edge
+//  - build:  the static build in .livemark/app/, through the Livemark server, in a headless Chrome/Edge
 //  - live:   config.snapshot.url (a running dev server) in a headless Chrome/Edge
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { ensureDir, slugify } from './core.mjs'
-import { captureSource, withPin } from './inject.mjs'
 import { isServing, serveOrigin, servePort, startServer } from './serve.mjs'
+
+/** The page-capture function (templates/capture.js), to evaluate in a page. */
+export const captureSource = () => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates', 'capture.js'), 'utf8')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -158,8 +161,10 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
       url = targetUrl(cfg.snapshot.url, route, { hash: false })
     } else {
       if (!existsSync(join(p.app, 'index.html'))) throw new Error('no build yet: run "livemark build" first')
-      if ((await isServing(cfg, p.app)) !== 'mine') server = await startServer(p.app, servePort(cfg), { tokenFile: p.token, snapsDir: p.snaps })
-      url = targetUrl(serveOrigin(cfg) + '/index.html', route, { hash: true })
+      const st = await isServing(cfg, p.root)
+      if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .livemark/config.json`)
+      if (!st) server = await startServer(p, cfg)
+      url = targetUrl(serveOrigin(cfg) + '/', route, { hash: true })
     }
     browser = await launchHeadless(width, height)
     port = browser.port
@@ -189,11 +194,10 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
     }
     await sleep(wait)
     await cdp.evaluate(`document.fonts ? document.fonts.ready.then(() => true) : true`)
-    await cdp.evaluate(captureSource() + '\n;true')
-    const html = await cdp.evaluate('window.__livemarkCapture()')
+    const html = await cdp.evaluate(captureSource() + '\n;livemarkCapture(window)')
     if (!html || html.length < 100) throw new Error('the page came back empty')
     const file = out ? (isAbsolute(out) ? out : join(ensureDir(p.snaps), out)) : join(ensureDir(p.snaps), snapshotName(route))
-    writeFileSync(file, withPin(html))
+    writeFileSync(file, html)
     return file
   } finally {
     cdp?.close()

@@ -4,32 +4,37 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { paths, readState, writeState, upsertItem, setStatus, slugify, uniqueSlug, takenSlugs, ensureIgnored } from '../scripts/lib/core.mjs'
+import { paths, readState, writeState, updateState, upsertItem, setStatus, addMessage, slugify, uniqueSlug, takenSlugs, ensureIgnored } from '../scripts/lib/core.mjs'
 import { detect } from '../scripts/lib/detect.mjs'
-import { prepareIndex } from '../scripts/lib/inject.mjs'
+import { stripCsp } from '../scripts/lib/build.mjs'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'livemark-'))
 
 test('slugs are short, lowercase, hyphenated, and unique', () => {
   assert.equal(slugify('Projects: New Project button → secondary!'), 'projects-new-project-button-secondary')
   assert.equal(slugify('   '), 'change')
-  assert.equal(uniqueSlug('Review', new Set()), 'review-change')
+  assert.equal(uniqueSlug('State', new Set()), 'state-change')
   assert.equal(uniqueSlug('sidebar nav', new Set(['sidebar-nav', 'sidebar-nav-2'])), 'sidebar-nav-3')
 })
 
-test('state round-trips through state.js and archives on a non-pending status', () => {
+test('state is JSON in .livemark/state.json; a non-pending status archives and drops its queued answer', () => {
   const p = paths(tmp())
+  assert.match(p.state.replace(/\\/g, '/'), /\/\.livemark\/state\.json$/)
   const s = readState(p)
+  assert.deepEqual([s.items, s.notes, s.messages], [[], [], []])
   upsertItem(s, { slug: 'a', title: 'A' })
+  s.notes.push({ id: 'n1', status: 'queued', kind: 'action', action: 'approve', slug: 'a' }, { id: 'n2', status: 'queued', kind: 'pin', note: 'x' })
   writeState(p, s)
-  assert.match(readFileSync(p.state, 'utf8'), /^window\.LIVEMARK = /)
+  JSON.parse(readFileSync(p.state, 'utf8'))
+  updateState(p, (x) => setStatus(x, 'a', 'implemented'))
   const again = readState(p)
-  assert.equal(again.items[0].status, 'pending')
-  setStatus(again, 'a', 'implemented')
   assert.ok(again.items[0].archived)
+  assert.deepEqual(again.notes.map((n) => n.id), ['n2'])
   setStatus(again, 'a', 'pending')
   assert.equal(again.items[0].archived, undefined)
   assert.throws(() => setStatus(again, 'a', 'bogus'))
+  addMessage(again, 'hi')
+  assert.equal(again.messages[0].from, 'claude')
 })
 
 test('taken slugs include proposal files on disk', () => {
@@ -46,7 +51,7 @@ test('detect: vite app in frontend/, with a typecheck script', () => {
   const c = detect(root)
   assert.equal(c.framework, 'vite')
   assert.equal(c.build.cwd, 'frontend')
-  assert.match(c.build.cmd, /--base \.\/ --outDir \{out\}/)
+  assert.match(c.build.cmd, /--outDir \{out\}/)
   assert.equal(c.verify, 'cd frontend && npm run typecheck')
 })
 
@@ -57,33 +62,17 @@ test('detect: next.js goes to snapshots; nothing found goes to screenshots', () 
   assert.equal(detect(tmp()).source, 'screenshots')
 })
 
-test('prepareIndex: assets from the livemark server, CSP meta gone, shim + pin once', () => {
-  const html = `<html><head><meta http-equiv="Content-Security-Policy" content="x"><script type="module" crossorigin src="./assets/a.js"></script><link rel="stylesheet" href="assets/a.css"><link rel="icon" href="https://x.test/i.png"></head><body><div id="root"></div></body></html>`
-  const out = prepareIndex(html, 'http://127.0.0.1:1', 'tok')
-  assert.ok(!/Content-Security-Policy/i.test(out))
-  assert.match(out, /src="http:\/\/127\.0\.0\.1:1\/assets\/a\.js"/)
-  assert.match(out, /href="http:\/\/127\.0\.0\.1:1\/assets\/a\.css"/)
-  assert.match(out, /href="https:\/\/x\.test\/i\.png"/)
-  assert.ok(out.includes('window.__LIVEMARK = {"origin":"http://127.0.0.1:1","token":"tok"}'))
-  assert.equal(prepareIndex(out, 'http://127.0.0.1:1', 'tok').match(/<script data-livemark-pin>/g).length, 1)
-  assert.equal(out.match(/data-livemark-shim/g).length, 1)
+test('the build runs as it is: only a CSP meta is dropped', () => {
+  const html = `<html><head><meta http-equiv="Content-Security-Policy" content="x"><script type="module" src="./assets/a.js"></script></head><body></body></html>`
+  assert.equal(stripCsp(html), `<html><head><script type="module" src="./assets/a.js"></script></head><body></body></html>`)
 })
 
-test('ensureIgnored writes .git/info/exclude, never .gitignore', () => {
+test('ensureIgnored adds .livemark/ to .gitignore once, after a blank line, keeping CRLF', () => {
   const root = tmp()
   execFileSync('git', ['init', '-q'], { cwd: root })
-  assert.equal(ensureIgnored(root), 'added .lavish/ to .git/info/exclude')
-  assert.match(readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8'), /^\.lavish\/$/m)
+  writeFileSync(join(root, '.gitignore'), 'node_modules/\r\n')
+  assert.equal(ensureIgnored(root), 'added .livemark/ to .gitignore')
+  assert.equal(readFileSync(join(root, '.gitignore'), 'utf8'), 'node_modules/\r\n\r\n# Livemark review files\r\n.livemark/\r\n')
   assert.equal(ensureIgnored(root), 'already ignored')
-})
-
-test('the injected pin script runs: capture and pin both install', async () => {
-  const { withPin } = await import('../scripts/lib/inject.mjs')
-  const code = /<script data-livemark-pin>([\s\S]*?)<\/script>/.exec(withPin('<html><body></body></html>', { origin: 'o', token: 't' }))[1]
-  const win = { addEventListener() {} }
-  const doc = { readyState: 'loading', addEventListener() {} }
-  new Function('window', 'document', 'addEventListener', code)(win, doc, () => {})
-  assert.equal(typeof win.__livemarkCapture, 'function')
-  assert.equal(win.__livemarkPin, true)
-  assert.deepEqual(win.__LIVEMARK, { origin: 'o', token: 't' })
+  assert.equal(ensureIgnored(tmp()), 'not a git repo')
 })

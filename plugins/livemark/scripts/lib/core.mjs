@@ -1,9 +1,11 @@
-// Paths, the per-repo state file, slugs and the git-ignore check. Everything Livemark keeps for a repo lives in
-// <repo>/.lavish/livemark/ (flat: proposals are <slug>.html there; only app/ is a folder).
+// Paths, the per-repo state, slugs and the .gitignore entry. Everything Livemark keeps for a repo lives in
+// <repo>/.livemark/: config.json, state.json, one <slug>.html per proposal (flat), app/ (the build), snaps/ (pages
+// captured at pin time), shots/ (uploaded screenshots).
 import { execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+
+export const DIR_NAME = '.livemark'
 
 export function repoRoot(from = process.cwd()) {
   try {
@@ -14,19 +16,15 @@ export function repoRoot(from = process.cwd()) {
 }
 
 export function paths(root) {
-  const dir = join(root, '.lavish', 'livemark')
+  const dir = join(root, DIR_NAME)
   return {
     root,
     dir,
     config: join(dir, 'config.json'),
-    state: join(dir, 'state.js'),
-    review: join(dir, 'review.html'),
+    state: join(dir, 'state.json'),
     app: join(dir, 'app'),
-    token: join(dir, '.token'),
-    // captured pages live beside livemark/, not in it or in app/: Lavish reloads an open page when a file in its
-    // folder changes, and a pin must not reset the app the person is using
-    snaps: join(root, '.lavish', 'livemark-snaps'),
-    shots: join(root, '.lavish', 'livemark-snaps', 'shots'),
+    snaps: join(dir, 'snaps'),
+    shots: join(dir, 'shots'),
   }
 }
 
@@ -35,13 +33,11 @@ export function ensureDir(d) {
   return d
 }
 
-// the token the pin sends with a captured page, so only Livemark's own preview can write snapshots
-export function ensureToken(p) {
-  ensureDir(p.dir)
-  if (existsSync(p.token)) return readFileSync(p.token, 'utf8').trim()
-  const t = randomBytes(16).toString('hex')
-  writeFileSync(p.token, t)
-  return t
+/** Write via a temp file + rename, so a reader (the server, `wait`) never sees half a file. */
+export function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(tmp, text)
+  renameSync(tmp, file)
 }
 
 // ---- config ----
@@ -51,24 +47,31 @@ export function readConfig(p) {
 }
 export function writeConfig(p, cfg) {
   ensureDir(p.dir)
-  writeFileSync(p.config, JSON.stringify(cfg, null, 2) + '\n')
+  writeAtomic(p.config, JSON.stringify(cfg, null, 2) + '\n')
 }
 
-// ---- state (a script, not JSON: review.html loads it with a <script> tag, which works inside Lavish's sandbox) ----
-const PREFIX = 'window.LIVEMARK = '
+// ---- state: { app, items: proposals, notes: pins and requests, messages: Claude's replies } ----
 export const STATUSES = ['pending', 'approved', 'implemented', 'discarded']
+export const NOTE_STATUSES = ['queued', 'sent', 'delivered']
 
 export function readState(p) {
-  if (!existsSync(p.state)) return { items: [] }
-  const raw = readFileSync(p.state, 'utf8').trim()
-  const json = raw.startsWith(PREFIX) ? raw.slice(PREFIX.length).replace(/;\s*$/, '') : raw
-  const s = JSON.parse(json)
-  if (!Array.isArray(s.items)) s.items = []
+  let s = {}
+  if (existsSync(p.state)) {
+    try { s = JSON.parse(readFileSync(p.state, 'utf8')) } catch { s = {} }
+  }
+  for (const k of ['items', 'notes', 'messages']) if (!Array.isArray(s[k])) s[k] = []
   return s
 }
 export function writeState(p, s) {
   ensureDir(p.dir)
-  writeFileSync(p.state, PREFIX + JSON.stringify(s, null, 2) + ';\n')
+  writeAtomic(p.state, JSON.stringify(s, null, 2) + '\n')
+}
+/** Read, change, write in one step (keeps the window for a lost update as small as it can be without a lock). */
+export function updateState(p, fn) {
+  const s = readState(p)
+  const out = fn(s)
+  writeState(p, s)
+  return out
 }
 
 export function upsertItem(s, item) {
@@ -89,13 +92,23 @@ export function setStatus(s, slug, status) {
   if (!it) throw new Error(`no item "${slug}"`)
   it.status = status
   it.updated = new Date().toISOString()
-  if (status !== 'pending') it.archived = it.updated
-  else delete it.archived
+  if (status !== 'pending') {
+    it.archived = it.updated
+    // a queued answer to an archived preview has nothing left to answer
+    s.notes = (s.notes || []).filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === slug))
+  } else delete it.archived
   return it
 }
 
+export function addMessage(s, text, from = 'claude') {
+  const m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from, text: String(text), at: new Date().toISOString() }
+  s.messages.push(m)
+  if (s.messages.length > 200) s.messages.splice(0, s.messages.length - 200)
+  return m
+}
+
 // ---- slugs: area-change, lowercase, hyphens; -2, -3 on a clash with a file or an item ----
-const RESERVED = new Set(['review', 'state', 'config', 'app'])
+const RESERVED = new Set(['state', 'config', 'app', 'snaps', 'shots', 'index'])
 export function slugify(text) {
   const s = String(text)
     .toLowerCase()
@@ -121,23 +134,21 @@ export function takenSlugs(p, s) {
   return taken
 }
 
-// ---- keep .lavish/ out of git without touching the repo's own files ----
+// ---- keep .livemark/ out of git: one line in the repo's .gitignore ----
 export function ensureIgnored(root) {
-  let isRepo = true
   try {
     execFileSync('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' })
   } catch {
-    isRepo = false
+    return 'not a git repo'
   }
-  if (!isRepo) return 'not a git repo'
   try {
-    execFileSync('git', ['check-ignore', '-q', '.lavish/livemark/x'], { cwd: root, stdio: 'ignore' })
+    execFileSync('git', ['check-ignore', '-q', `${DIR_NAME}/x`], { cwd: root, stdio: 'ignore' })
     return 'already ignored'
   } catch {}
-  const gitDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()
-  const exclude = join(resolve(root, gitDir), 'info', 'exclude')
-  ensureDir(join(resolve(root, gitDir), 'info'))
-  const cur = existsSync(exclude) ? readFileSync(exclude, 'utf8') : ''
-  appendFileSync(exclude, (cur && !cur.endsWith('\n') ? '\n' : '') + '# livemark / lavish review files\n.lavish/\n')
-  return 'added .lavish/ to .git/info/exclude'
+  const file = join(root, '.gitignore')
+  const cur = existsSync(file) ? readFileSync(file, 'utf8') : ''
+  const eol = cur.includes('\r\n') ? '\r\n' : '\n'
+  const sep = !cur ? '' : cur.endsWith(eol + eol) ? '' : cur.endsWith('\n') ? eol : eol + eol
+  writeFileSync(file, cur + sep + `# Livemark review files${eol}${DIR_NAME}/${eol}`)
+  return `added ${DIR_NAME}/ to .gitignore`
 }

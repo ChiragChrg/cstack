@@ -1,23 +1,44 @@
-// A tiny static server for .lavish/livemark/app/ that sends CORS headers.
-// Why: Lavish shows the page in a sandboxed frame with no origin and its server sends no CORS headers, so the
-// browser refuses the app's JS modules from it. index.html (served by Lavish, so it can be annotated) loads its
-// scripts and styles from here instead; module chunks, CSS url()s and fonts then resolve here too.
-import { createHash } from 'node:crypto'
+// The Livemark server, one per repo on its own port:
+//   /                      the app (.livemark/app/, the build), with an index.html fallback so path routers work
+//   /__livemark/           the workspace: the app in a frame + Point mode + notes, previews and archive in one view
+//   /__livemark/api/...    state, live events, notes (pins with the page as it was), screenshots, send
+//   /__livemark/p/<f>      a proposal (.livemark/<slug>.html); /__livemark/snaps/<f> a captured page
+// The app and the workspace share one origin, so the workspace reaches into the app's frame directly: nothing is
+// injected into the app. Writes need the per-run token the workspace page carries and a same-origin request.
+import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { withPin } from './inject.mjs'
-import { extname, join, normalize, sep } from 'node:path'
+import { createReadStream, existsSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from 'node:fs'
+import { dirname, extname, join, normalize, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { ensureDir, readState, updateState } from './core.mjs'
 
 export const DEFAULT_PORT = 47390
+const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates')
 
-/** A port of its own for each repo (47300-47899), so two repos never serve each other's app. Saved in config.serve.port. */
+/** A port of its own for each repo (47300-47899), saved in config.serve.port. */
 export function portFor(root) {
   const h = createHash('sha1').update(normalize(root).toLowerCase()).digest()
   return 47300 + (h.readUInt16BE(0) % 600)
 }
-/** What /__livemark answers: which app/ folder this server serves, without telling a web page the path. */
-export function serverId(appDir) {
-  return 'livemark ' + createHash('sha1').update(normalize(appDir).toLowerCase()).digest('hex').slice(0, 12)
+export function servePort(cfg) {
+  return Number(cfg?.serve?.port) || DEFAULT_PORT
+}
+export function serveOrigin(cfg) {
+  return `http://127.0.0.1:${servePort(cfg)}`
+}
+/** What /__livemark/id answers: which repo this server is for, without telling a web page the path. */
+export function serverId(root) {
+  return 'livemark ' + createHash('sha1').update(normalize(root).toLowerCase()).digest('hex').slice(0, 12)
+}
+/** 'mine' = serving this repo; 'other' = the port is taken by something else; false = free. */
+export async function isServing(cfg, root) {
+  try {
+    const r = await fetch(serveOrigin(cfg) + '/__livemark/id', { signal: AbortSignal.timeout(800) })
+    if (!r.ok) return 'other'
+    return !root || (await r.text()) === serverId(root) ? 'mine' : 'other'
+  } catch {
+    return false
+  }
 }
 
 const TYPES = {
@@ -25,84 +46,195 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.map': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
-  '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
+  '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 }
+const MAX_BODY = 80 * 1024 * 1024
+const newId = (prefix) => prefix + new Date().toISOString().replace(/\D/g, '').slice(2, 14) + randomBytes(2).toString('hex')
+const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80)
 
-export function servePort(cfg) {
-  return Number(cfg?.serve?.port) || DEFAULT_PORT
+function sendFile(res, file, extra = {}) {
+  res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', ...extra })
+  createReadStream(file).pipe(res)
 }
-export function serveOrigin(cfg) {
-  return `http://127.0.0.1:${servePort(cfg)}`
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+  res.end(JSON.stringify(body))
 }
-
-/** 'mine' = serving this repo's app/; 'other' = the port is taken by something else; false = free. */
-export async function isServing(cfg, appDir) {
-  try {
-    const r = await fetch(serveOrigin(cfg) + '/__livemark', { signal: AbortSignal.timeout(800) })
-    if (!r.ok) return 'other'
-    return !appDir || (await r.text()) === serverId(appDir) ? 'mine' : 'other'
-  } catch {
-    return false
-  }
-}
-
-export function startServer(root, port, { tokenFile, snapsDir } = {}) {
-  const base = normalize(root + sep)
-  const saveSnapshot = saveSnapshotFactory(snapsDir, tokenFile)
-  const server = createServer((req, res) => {
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Private-Network': 'true', 'Cache-Control': 'no-store' }
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, { ...cors, 'Access-Control-Allow-Methods': 'GET, HEAD, POST', 'Access-Control-Allow-Headers': '*' })
-      return res.end()
-    }
-    const url = new URL(req.url, 'http://x')
-    if (url.pathname === '/__livemark') {
-      res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' })
-      return res.end(serverId(root))
-    }
-    // the pin posts the page as it was when pinned: written to .lavish/livemark-snaps/snap-<name>.html (token-checked, size-capped)
-    if (url.pathname === '/__livemark/snapshot' && req.method === 'POST') return saveSnapshot(req, res, url, cors)
-    let file = normalize(join(root, decodeURIComponent(url.pathname)))
-    if (!file.startsWith(base) && file + sep !== base) {
-      res.writeHead(403, cors)
-      return res.end()
-    }
-    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html')
-    if (!existsSync(file)) {
-      res.writeHead(404, cors)
-      return res.end('not found')
-    }
-    res.writeHead(200, { ...cors, 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream' })
-    if (req.method === 'HEAD') return res.end()
-    createReadStream(file).pipe(res)
-  })
+function readBody(req) {
   return new Promise((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(port, '127.0.0.1', () => resolve(server))
-  })
-}
-
-const MAX_SNAPSHOT = 60 * 1024 * 1024
-function saveSnapshotFactory(snapsDir, tokenFile) {
-  return function saveSnapshot(req, res, url, cors) {
-    const fail = (code, msg) => { res.writeHead(code, { ...cors, 'Content-Type': 'text/plain' }); res.end(msg) }
-    let token = ''
-    try { token = readFileSync(tokenFile, 'utf8').trim() } catch {}
-    if (!token || url.searchParams.get('token') !== token) return fail(403, 'bad token')
-    const name = String(url.searchParams.get('name') || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
-    if (!name) return fail(400, 'no name')
     const chunks = []
     let size = 0
-    req.on('data', (c) => { size += c.length; if (size > MAX_SNAPSHOT) { req.destroy(); return } chunks.push(c) })
-    req.on('end', () => {
-      if (size > MAX_SNAPSHOT) return fail(413, 'too large')
-      const html = Buffer.concat(chunks).toString('utf8')
-      if (!/^<!doctype html>/i.test(html.trimStart())) return fail(400, 'not a page')
-      const file = 'snap-' + name + '.html'
-      mkdirSync(snapsDir, { recursive: true })
-      writeFileSync(join(snapsDir, file), withPin(html))
-      res.writeHead(200, { ...cors, 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ file: '.lavish/livemark-snaps/' + file }))
+    req.on('data', (c) => {
+      size += c.length
+      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy() } else chunks.push(c)
     })
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', reject)
+  })
+}
+/** A file under dir, or null if the path tries to leave it. */
+function inside(dir, rel) {
+  const base = normalize(dir + sep)
+  const f = normalize(join(dir, rel))
+  return f.startsWith(base) ? f : null
+}
+
+// what a note may carry (never the captured page itself: that goes to a file)
+const NOTE_FIELDS = ['kind', 'page', 'route', 'selector', 'tag', 'text', 'html', 'rect', 'viewport', 'note', 'slug', 'action', 'title', 'where']
+function pick(body) {
+  const o = {}
+  for (const k of NOTE_FIELDS) if (body[k] !== undefined) o[k] = body[k]
+  if (o.html) o.html = String(o.html).slice(0, 400)
+  if (o.note) o.note = String(o.note).slice(0, 4000)
+  return o
+}
+
+export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
+  const token = randomBytes(16).toString('hex')
+  const origins = () => { const n = server.address().port; return [`http://127.0.0.1:${n}`, `http://localhost:${n}`] }
+  const clients = new Set()
+  const broadcast = (event, data) => { for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }
+
+  // live updates: state.json and proposal files change → the workspace refreshes what it shows; a rebuild reloads the app
+  ensureDir(p.dir)
+  let timer = null
+  const changed = new Set()
+  const watcher = watch(p.dir, (_e, name) => {
+    if (!name || /\.tmp$/.test(name)) return
+    changed.add(String(name))
+    clearTimeout(timer)
+    timer = setTimeout(() => { broadcast('change', { files: [...changed] }); changed.clear() }, 120)
+  })
+  let appTimer = null
+  let appWatcher = null
+  const watchApp = () => {
+    if (appWatcher || !existsSync(p.app)) return
+    try {
+      appWatcher = watch(p.app, (_e, name) => {
+        if (name !== 'index.html') return
+        clearTimeout(appTimer)
+        appTimer = setTimeout(() => broadcast('rebuilt', {}), 500)
+      })
+    } catch {}
   }
+  watchApp()
+  const appCheck = setInterval(watchApp, 3000)
+
+  const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
+    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://x')
+      const path = decodeURIComponent(url.pathname)
+      const write = req.method !== 'GET' && req.method !== 'HEAD'
+      if (path === '/__livemark' ) { res.writeHead(302, { Location: '/__livemark/' }); return res.end() }
+      if (path.startsWith('/__livemark/')) {
+        if (write) {
+          const o = req.headers.origin
+          if ((o && !origins().includes(o)) || req.headers['x-livemark'] !== token) return json(res, 403, { error: 'not from the workspace' })
+        }
+        return await api(path.slice('/__livemark'.length), req, res)
+      }
+      if (write) return json(res, 405, { error: 'read only' })
+      // the app
+      if (!existsSync(join(p.app, 'index.html'))) { res.writeHead(302, { Location: '/__livemark/' }); return res.end() }
+      let f = inside(p.app, path)
+      if (f && existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html')
+      if (f && existsSync(f)) return sendFile(res, f)
+      if (!extname(path)) return sendFile(res, join(p.app, 'index.html')) // a path router's URL
+      res.writeHead(404); res.end('not found')
+    } catch (e) {
+      json(res, 500, { error: String(e?.message || e) })
+    }
+  })
+
+  async function api(path, req, res) {
+    if (path === '/id') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(serverId(p.root)) }
+    if (path === '/' || path === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(workspace()) }
+    if (path === '/capture.js') return sendFile(res, join(TEMPLATES, 'capture.js'))
+    for (const [prefix, dir, onlyHtml] of [['/p/', p.dir, true], ['/snaps/', p.snaps, false], ['/shots/', p.shots, false]]) {
+      if (!path.startsWith(prefix)) continue
+      const f = inside(dir, path.slice(prefix.length))
+      if (f && (!onlyHtml || f.endsWith('.html')) && existsSync(f) && statSync(f).isFile()) return sendFile(res, f)
+      res.writeHead(404); return res.end('not found')
+    }
+    if (path === '/api/state' && req.method === 'GET') {
+      // snapshots (not pin captures), newest first: what the stage shows when there is no build
+      const snaps = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f)).map((f) => [f, statSync(join(p.snaps, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).map((x) => x[0]) : []
+      return json(res, 200, { ...readState(p), source: cfg.source, hasBuild: existsSync(join(p.app, 'index.html')), snaps })
+    }
+    if (path === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
+      res.write('event: hello\ndata: {}\n\n')
+      clients.add(res)
+      const ping = setInterval(() => res.write(': ping\n\n'), 25000)
+      req.on('close', () => { clearInterval(ping); clients.delete(res) })
+      return
+    }
+    // a note: a pin (with the page as it was), an answer on a preview, or a plain message
+    if (path === '/api/notes' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req))
+      const id = newId('n')
+      let snapshot = null
+      if (typeof body.capture === 'string' && /^<!doctype html>/i.test(body.capture.trimStart())) {
+        ensureDir(p.snaps)
+        snapshot = `pin-${id}.html`
+        writeFileSync(join(p.snaps, snapshot), body.capture)
+      }
+      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.livemark/snaps/${snapshot}` } : {}) }
+      updateState(p, (s) => {
+        // one queued answer per preview: a changed mind replaces it
+        if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
+        s.notes.push(note)
+      })
+      return json(res, 200, note)
+    }
+    const m = /^\/api\/notes\/([a-z0-9]+)$/.exec(path)
+    if (m && (req.method === 'PATCH' || req.method === 'DELETE')) {
+      const body = req.method === 'PATCH' ? JSON.parse(await readBody(req)) : null
+      const out = updateState(p, (s) => {
+        const i = s.notes.findIndex((n) => n.id === m[1])
+        if (i === -1 || s.notes[i].status !== 'queued') return null
+        if (req.method === 'DELETE') return s.notes.splice(i, 1)[0]
+        s.notes[i] = { ...s.notes[i], note: String(body.note ?? s.notes[i].note).slice(0, 4000) }
+        return s.notes[i]
+      })
+      return out ? json(res, 200, out) : json(res, 404, { error: 'not a queued note' })
+    }
+    // screenshots: saved as files, the note carries only their paths
+    if (path === '/api/shots' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req))
+      const id = newId('s')
+      const images = []
+      for (const [i, img] of (Array.isArray(body.images) ? body.images : []).slice(0, 6).entries()) {
+        const mm = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(img.dataUrl || ''))
+        if (!mm) continue
+        const name = `${id}-${i + 1}-${safeName(img.name) || 'shot'}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`
+        writeFileSync(join(ensureDir(p.shots), name), Buffer.from(mm[2], 'base64'))
+        images.push(`.livemark/shots/${name}`)
+      }
+      const note = { id, status: 'queued', created: new Date().toISOString(), kind: 'shot', note: String(body.note || '').slice(0, 4000), where: String(body.where || '').slice(0, 200), images }
+      updateState(p, (s) => { s.notes.push(note) })
+      return json(res, 200, note)
+    }
+    if (path === '/api/send' && req.method === 'POST') {
+      const batch = newId('b')
+      const sent = updateState(p, (s) => {
+        const q = s.notes.filter((n) => n.status === 'queued')
+        for (const n of q) { n.status = 'sent'; n.batch = batch; n.sent = new Date().toISOString() }
+        return q.length
+      })
+      return json(res, 200, { batch, sent })
+    }
+    res.writeHead(404); res.end('not found')
+  }
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, '127.0.0.1', () => {
+      server.on('close', () => { watcher.close(); appWatcher?.close(); clearInterval(appCheck); for (const c of clients) c.end() })
+      resolve(server)
+    })
+  })
 }

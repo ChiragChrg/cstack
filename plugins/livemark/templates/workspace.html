@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livemark</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M10 9v14h12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='11' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme:dark;
+    --bg:#0f1117; --panel:#161922; --sunk:#1c202b; --line:#262b38; --line-2:#363c4d; --ink:#e7e9f0; --ink-2:#aab0c2; --ink-3:#787f95;
+    --brand:#6366f1; --brand-2:#a5b4fc; --brand-hover:#4f46e5; --brand-tint:rgba(99,102,241,.16); --pin:#f59e0b; --pin-tint:rgba(245,158,11,.16);
+    --ok:#16a34a; --ok-ink:#4ade80; --ok-tint:rgba(34,197,94,.14); --warn:#fbbf24; --err:#f87171; --err-tint:rgba(248,113,113,.12);
+    --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --r:10px;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans);display:grid;grid-template-rows:52px minmax(0,1fr);overflow:hidden}
+  button{font:inherit;color:inherit}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  /* top bar */
+  header{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+  .brand svg{width:22px;height:22px;display:block}
+  .brand small{font-weight:500;color:var(--ink-3)}
+  .tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none;flex:1}
+  .tab{display:flex;align-items:center;gap:6px;border:1px solid transparent;background:none;border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap;color:var(--ink-2);max-width:240px}
+  .tab span{overflow:hidden;text-overflow:ellipsis}
+  .tab:hover{background:var(--sunk)} .tab[aria-selected=true]{background:var(--brand-tint);color:var(--brand-2);border-color:rgba(99,102,241,.45);font-weight:600}
+  .tab .dot{width:6px;height:6px;border-radius:50%;background:var(--pin);flex:none}
+  .route{font:12px var(--mono);color:var(--ink-3);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
+  .seg button{border:0;background:var(--panel);padding:5px 10px;cursor:pointer;color:var(--ink-2)} .seg button+button{border-left:1px solid var(--line-2)}
+  .seg button[aria-pressed=true]{background:var(--brand);color:#fff}
+  .ibtn{border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:5px 9px;cursor:pointer;color:var(--ink-2)} .ibtn:hover{border-color:var(--ink-3)}
+  .point{display:flex;align-items:center;gap:7px;border:1px solid var(--line-2);background:var(--panel);border-radius:999px;padding:5px 12px 5px 9px;cursor:pointer;font-weight:600}
+  .point svg{width:16px;height:16px}
+  .point[aria-pressed=true]{background:var(--pin);border-color:var(--pin);color:#1b1300;box-shadow:0 0 0 3px var(--pin-tint)}
+  kbd{font:11px var(--mono);border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel);color:var(--ink-2)}
+  /* main */
+  .main{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
+  .stage{position:relative;min-width:0;min-height:0;background:var(--sunk)}
+  .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+  .stage.pointing iframe{cursor:crosshair}
+  .overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+  .hl{position:absolute;border:2px solid var(--pin);border-radius:4px;background:var(--pin-tint);transition:all .06s;display:none}
+  .hl b{position:absolute;left:-2px;bottom:100%;margin-bottom:3px;background:var(--pin);color:#1b1300;font:600 11px var(--mono);padding:1px 6px;border-radius:4px;white-space:nowrap}
+  .pop{position:absolute;width:330px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:12px;pointer-events:auto;display:none}
+  .pop h4{margin:0 0 2px;font-size:13px} .pop .what{font:12px var(--mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pop textarea{margin:10px 0}
+  .empty-stage{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink-3);padding:30px}
+  .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#eef0f6;color:#161a26;border-radius:999px;padding:7px 14px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.on{opacity:1}
+  /* side panel */
+  aside{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--panel);border-left:1px solid var(--line);min-height:0}
+  .ptabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+  .ptab{border:0;background:none;padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+  .ptab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brand);font-weight:600}
+  .count{font:600 10px var(--mono);background:var(--sunk);color:var(--ink-2);border-radius:999px;padding:1px 6px} .count.hot{background:var(--pin);color:#1b1300}
+  .pbody{overflow:auto;padding:12px;min-height:0}
+  .pfoot{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center;background:var(--panel)}
+  .pfoot .hint{flex:1;color:var(--ink-3);font-size:12px}
+  .btn{border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:500}
+  .btn:hover{border-color:var(--ink-3)} .btn:disabled{opacity:.45;cursor:default}
+  .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff} .btn.pri:hover{background:var(--brand-hover)}
+  .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff} .btn.danger{color:var(--err)} .btn.sm{padding:3px 8px;font-size:12px}
+  textarea,input[type=text]{width:100%;font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:8px;padding:7px 9px}
+  textarea{min-height:60px;resize:vertical} textarea:focus,input:focus{outline:2px solid var(--brand);outline-offset:-1px;border-color:transparent}
+  label.f{display:block;font-size:12px;color:var(--ink-2);margin:10px 0 4px} .req{color:var(--err)}
+  .card{border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:8px;background:var(--panel)}
+  .card.queued{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.06)}
+  .card .h{display:flex;gap:6px;align-items:center;margin-bottom:4px;min-width:0}
+  .card .h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .chip{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.03em;border-radius:4px;padding:1px 6px;background:var(--sunk);color:var(--ink-2);white-space:nowrap}
+  .chip.queued{background:var(--pin-tint);color:var(--warn)} .chip.sent{background:var(--brand-tint);color:var(--brand-2)} .chip.delivered{background:var(--ok-tint);color:var(--ok-ink)}
+  .chip.implemented{background:var(--ok-tint);color:var(--ok-ink)} .chip.approved{background:var(--pin-tint);color:var(--warn)} .chip.discarded{color:var(--ink-3)}
+  .meta{font:11px var(--mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .note-text{white-space:pre-wrap;word-break:break-word}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px} .sp{flex:1}
+  .msg{border-left:3px solid var(--brand);background:var(--brand-tint);border-radius:0 8px 8px 0;padding:8px 10px;margin-bottom:8px}
+  .msg .who{font:600 11px var(--mono);color:var(--brand-2);margin-bottom:2px}
+  .section-h{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin:14px 0 8px}
+  .section-h:first-child{margin-top:0}
+  .muted{color:var(--ink-3)}
+  .thumb{display:block;width:100%;aspect-ratio:16/10;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;background:var(--sunk);margin:6px 0}
+  .thumb iframe{position:absolute;left:0;top:0;width:1440px;height:900px;border:0;transform-origin:0 0;pointer-events:none}
+  .drop{border:2px dashed var(--line-2);border-radius:10px;padding:18px;text-align:center;color:var(--ink-2);background:var(--sunk);cursor:pointer}
+  .drop.over{border-color:var(--brand);background:var(--brand-tint)}
+  .shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+  .shots div{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden} .shots img{display:block;width:100%;height:64px;object-fit:cover;object-position:top}
+  .shots button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:4px;cursor:pointer;padding:0 5px}
+  .status{font-size:12px;min-height:18px;margin-top:6px} .status.ok{color:var(--ok-ink)} .status.err{color:var(--err)}
+  .welcome{border:1px dashed var(--line-2);border-radius:var(--r);padding:12px;color:var(--ink-2)} .welcome ol{margin:6px 0 0;padding-left:18px}
+  @media (max-width:980px){ .main{grid-template-columns:minmax(0,1fr) 300px} .route{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>Livemark <small id="app-name"></small></div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
+  <span class="route" id="route" title="Current route"></span>
+  <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
+    <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="changes" aria-pressed="false">Changes</button>
+  </div>
+  <button type="button" class="ibtn" id="reload" title="Reload the frame">Reload</button>
+  <button type="button" class="point" id="point" aria-pressed="false" title="Point at an element to add a note (or hold Alt and click)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+    Point
+  </button>
+</header>
+
+<div class="main">
+  <section class="stage" id="stage" aria-label="App">
+    <iframe id="frame" title="Your app"></iframe>
+    <div class="empty-stage" id="empty" hidden></div>
+    <div class="overlay" id="overlay">
+      <div class="hl" id="hl"><b id="hl-label"></b></div>
+      <div class="pop" id="pop" role="dialog" aria-labelledby="pop-h">
+        <h4 id="pop-h">Add a note</h4>
+        <div class="what" id="pop-what"></div>
+        <textarea id="pop-text" placeholder="What should change here?"></textarea>
+        <div class="acts" style="margin-top:0"><span class="muted" style="font-size:11px;align-self:center"><kbd>Enter</kbd> add · <kbd>Esc</kbd> cancel</span><span class="sp"></span><button type="button" class="btn" id="pop-cancel">Cancel</button><button type="button" class="btn pri" id="pop-add">Add note</button></div>
+      </div>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </section>
+
+  <aside aria-label="Notes, previews and archive">
+    <div class="ptabs" role="tablist">
+      <button type="button" class="ptab" role="tab" data-p="notes" aria-selected="true">Notes <span class="count" id="c-notes">0</span></button>
+      <button type="button" class="ptab" role="tab" data-p="previews" aria-selected="false">Previews <span class="count" id="c-previews">0</span></button>
+      <button type="button" class="ptab" role="tab" data-p="archive" aria-selected="false">Archive <span class="count" id="c-archive">0</span></button>
+      <button type="button" class="ptab" role="tab" data-p="shot" aria-selected="false">Screenshot</button>
+    </div>
+    <div class="pbody" id="pbody"></div>
+    <div class="pfoot"><span class="hint" id="send-hint">Nothing to send</span><button type="button" class="btn pri" id="send" disabled>Send to Claude</button></div>
+  </aside>
+</div>
+
+<script src="/__livemark/capture.js"></script>
+<script>
+/*LIVEMARK_BOOT*/
+(() => {
+  const LM = window.__LM || {}
+  const $ = (s, r = document) => r.querySelector(s)
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+  const when = (iso) => { try { return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return '' } }
+  const api = async (path, opts = {}) => {
+    const r = await fetch('/__livemark/api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-livemark': LM.token, ...(opts.headers || {}) } })
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText)
+    return r.json()
+  }
+  const frame = $('#frame'), stage = $('#stage'), hl = $('#hl'), pop = $('#pop'), toastEl = $('#toast')
+  let S = { items: [], notes: [], messages: [] }
+  let current = 'app' // 'app' or a preview slug
+  let panel = 'notes'
+  let pointing = false, altDown = false
+  let view = 'after'
+
+  const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2200) }
+  $('#app-name').textContent = LM.app ? '· ' + LM.app : ''
+
+  // ---------- what the stage shows ----------
+  const pending = () => S.items.filter((x) => x.status === 'pending')
+  function srcFor(id) {
+    if (id === 'app') {
+      if (S.hasBuild) return '/'
+      const snaps = S.snaps || []
+      return snaps.length ? '/__livemark/snaps/' + encodeURIComponent(snaps[0]) : null
+    }
+    const it = S.items.find((x) => x.slug === id)
+    return it ? '/__livemark/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
+  }
+  function show(id, { keepRoute = false } = {}) {
+    if (id !== 'app' && !S.items.some((x) => x.slug === id && x.status === 'pending')) id = 'app'
+    const changedTab = id !== current
+    current = id
+    const src = srcFor(id)
+    $('#empty').hidden = !!src
+    if (!src) {
+      $('#empty').innerHTML = LM.source === 'screenshots' ? '<div><b>No app preview for this repo.</b><br>Use the Screenshot tab to send pictures of what should change.</div>' : '<div><b>No preview yet.</b><br>Ask Claude to build the app (<code>livemark build</code>) or take a snapshot.</div>'
+      frame.removeAttribute('src')
+    } else if (changedTab || !keepRoute || !frame.getAttribute('src')) {
+      frame.src = src
+    }
+    $('#view-seg').hidden = id === 'app'
+    view = 'after'
+    for (const b of $('#view-seg').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === 'after'))
+    drawTabs()
+  }
+  function drawTabs() {
+    const tabs = $('#tabs')
+    tabs.innerHTML = ''
+    const mk = (id, label, dot) => {
+      const b = document.createElement('button')
+      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(current === id))
+      b.innerHTML = (dot ? '<i class="dot" aria-hidden="true"></i>' : '') + '<span></span>'
+      b.querySelector('span').textContent = label
+      b.title = label
+      b.onclick = () => show(id)
+      tabs.appendChild(b)
+    }
+    mk('app', S.hasBuild ? 'App' : 'Page')
+    for (const it of pending()) mk(it.slug, it.title || it.slug, true)
+  }
+  $('#reload').onclick = () => { try { frame.contentWindow.location.reload() } catch { frame.src = frame.src } }
+  $('#view-seg').onclick = (e) => {
+    const b = e.target.closest('button[data-v]'); if (!b) return
+    const w = frame.contentWindow
+    if (b.dataset.v === 'changes') {
+      const on = b.getAttribute('aria-pressed') !== 'true'
+      b.setAttribute('aria-pressed', String(on)); w?.livemarkChanges?.(on); return
+    }
+    view = b.dataset.v
+    for (const x of $('#view-seg').querySelectorAll('[data-v=before],[data-v=after]')) x.setAttribute('aria-pressed', String(x.dataset.v === view))
+    w?.livemarkView?.(view)
+  }
+
+  // ---------- pointing: highlight, pin, capture (the frame is same-origin: we reach into it) ----------
+  const PICK = 'button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=menuitem],[role=option],[role=switch],[role=checkbox],[role=link]'
+  let target = null
+  const active = () => pointing || altDown
+  function setPointing(on) {
+    pointing = on
+    $('#point').setAttribute('aria-pressed', String(on))
+    stage.classList.toggle('pointing', on)
+    if (!on && pop.style.display !== 'block') hideHl()
+  }
+  $('#point').onclick = () => setPointing(!pointing)
+  function frameRect(el) {
+    const f = frame.getBoundingClientRect(), s = stage.getBoundingClientRect(), r = el.getBoundingClientRect()
+    return { left: r.left + f.left - s.left, top: r.top + f.top - s.top, width: r.width, height: r.height }
+  }
+  function label(el) {
+    const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('title') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ')
+    return t.slice(0, 120)
+  }
+  function hlOn(el) {
+    const r = frameRect(el)
+    Object.assign(hl.style, { display: 'block', left: r.left - 2 + 'px', top: r.top - 2 + 'px', width: r.width + 4 + 'px', height: r.height + 4 + 'px' })
+    const t = label(el)
+    $('#hl-label').textContent = el.tagName.toLowerCase() + (t ? ' · ' + t.slice(0, 40) : '')
+  }
+  function hideHl() { hl.style.display = 'none' }
+  function cssPath(el) {
+    const parts = []
+    for (let e = el; e && e.nodeType === 1 && e.tagName !== 'HTML'; e = e.parentElement) {
+      const tid = e.getAttribute('data-testid') || e.getAttribute('data-test')
+      if (e.id && !/\d{3,}|:/.test(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break }
+      if (tid) { parts.unshift(`[data-testid="${tid}"]`); break }
+      let s = e.tagName.toLowerCase()
+      const cls = [...e.classList].filter((c) => !/^(css|sc|jsx|_)-?[a-z0-9]{5,}$/i.test(c)).slice(0, 2)
+      if (cls.length) s += '.' + cls.map((c) => CSS.escape(c)).join('.')
+      const sib = e.parentElement ? [...e.parentElement.children].filter((x) => x.tagName === e.tagName) : []
+      if (sib.length > 1) s += `:nth-of-type(${sib.indexOf(e) + 1})`
+      parts.unshift(s)
+      if (parts.length >= 6) break
+    }
+    return parts.join(' > ')
+  }
+  function excerpt(el) {
+    const c = el.cloneNode(true)
+    for (const x of c.querySelectorAll('svg')) x.innerHTML = ''
+    return c.outerHTML.replace(/\s+/g, ' ').slice(0, 400)
+  }
+  function routeOf(w) { try { return (w.location.hash || '') ? w.location.hash : w.location.pathname } catch { return '' } }
+  function pick(el) { return el.closest(PICK) || el }
+
+  function openPop(el) {
+    target = el
+    hlOn(el)
+    const r = frameRect(el), s = stage.getBoundingClientRect()
+    const left = Math.min(Math.max(8, r.left), s.width - 340)
+    const below = r.top + r.height + 10
+    const top = below + 190 < s.height ? below : Math.max(8, r.top - 200)
+    Object.assign(pop.style, { display: 'block', left: left + 'px', top: top + 'px' })
+    const t = label(el)
+    $('#pop-h').textContent = current === 'app' ? 'Add a note' : 'Note on this preview'
+    $('#pop-what').textContent = `<${el.tagName.toLowerCase()}>` + (t ? ` “${t.slice(0, 60)}”` : '')
+    const ta = $('#pop-text'); ta.value = ''; ta.focus()
+  }
+  function closePop() { pop.style.display = 'none'; target = null; if (!active()) hideHl() }
+  $('#pop-cancel').onclick = closePop
+  $('#pop-text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote() }
+    if (e.key === 'Escape') closePop()
+  })
+  $('#pop-add').onclick = () => addNote()
+
+  async function addNote() {
+    const el = target, text = $('#pop-text').value.trim()
+    if (!el) return
+    if (!text) return $('#pop-text').focus()
+    const w = frame.contentWindow
+    const r = el.getBoundingClientRect()
+    const body = {
+      kind: current === 'app' ? 'pin' : 'pin-preview', page: current === 'app' ? 'app' : current, slug: current === 'app' ? undefined : current,
+      route: routeOf(w), selector: cssPath(el), tag: el.tagName.toLowerCase(), text: label(el), html: excerpt(el),
+      rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }, viewport: { w: w.innerWidth, h: w.innerHeight }, note: text,
+    }
+    $('#pop-add').disabled = true; $('#pop-add').textContent = 'Saving…'
+    el.setAttribute('data-livemark-pinned', '')
+    try {
+      body.capture = await window.livemarkCapture(w)
+    } catch (err) { console.warn('livemark: could not capture the page', err) } finally { el.removeAttribute('data-livemark-pinned') }
+    try {
+      await api('notes', { method: 'POST', body: JSON.stringify(body) })
+      toast('Added to notes · Send to Claude when ready')
+      closePop()
+      setPanel('notes')
+    } catch (err) { toast('Could not save the note: ' + err.message) } finally { $('#pop-add').disabled = false; $('#pop-add').textContent = 'Add note' }
+  }
+
+  function wire() {
+    let w, d
+    try { w = frame.contentWindow; d = frame.contentDocument } catch { return }
+    if (!d || d.__livemark) return
+    d.__livemark = true
+    const swallow = (e) => {
+      if (!(active() || e.altKey)) return
+      if (e.button !== undefined && e.button !== 0) return
+      e.preventDefault(); e.stopImmediatePropagation()
+      // open on pointerup: a disabled button gets pointer events but never a click
+      if (e.type === 'pointerup') openPop(pick(e.target.nodeType === 1 ? e.target : e.target.parentElement))
+    }
+    for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) w.addEventListener(t, swallow, true)
+    w.addEventListener('mousemove', (e) => {
+      if (!(active() || e.altKey) || pop.style.display === 'block') return
+      const el = e.target.nodeType === 1 ? e.target : e.target.parentElement
+      if (el) hlOn(pick(el))
+    }, true)
+    w.addEventListener('mouseleave', () => { if (pop.style.display !== 'block') hideHl() })
+    w.addEventListener('keydown', keys, true)
+    w.addEventListener('keyup', keys, true)
+    w.addEventListener('blur', () => { altDown = false })
+    w.addEventListener('scroll', () => { if (target) hlOn(target) }, true)
+    const upd = () => { $('#route').textContent = current === 'app' ? routeOf(w) : (S.items.find((x) => x.slug === current)?.route || '') }
+    w.addEventListener('hashchange', upd); w.addEventListener('popstate', upd); upd()
+    // SPA navigations without events
+    clearInterval(wire.t); wire.t = setInterval(upd, 1000)
+  }
+  function keys(e) {
+    if (e.key === 'Alt') { altDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); if (!active() && pop.style.display !== 'block') hideHl() }
+    if (e.type === 'keydown' && e.key === 'Escape') { if (pop.style.display === 'block') closePop(); else setPointing(false) }
+  }
+  addEventListener('keydown', keys); addEventListener('keyup', keys)
+  frame.addEventListener('load', wire)
+
+  // ---------- side panel ----------
+  for (const b of document.querySelectorAll('.ptab')) b.onclick = () => setPanel(b.dataset.p)
+  function setPanel(p) { panel = p; for (const b of document.querySelectorAll('.ptab')) b.setAttribute('aria-selected', String(b.dataset.p === p)); drawPanel() }
+
+  function noteCard(n) {
+    const el = document.createElement('div')
+    el.className = 'card' + (n.status === 'queued' ? ' queued' : '')
+    const kind = { pin: 'Pin', 'pin-preview': 'On preview', action: (n.action || '').toUpperCase(), shot: 'Screenshot', message: 'Message' }[n.kind] || n.kind
+    const where = n.kind === 'pin' || n.kind === 'pin-preview' ? `<${esc(n.tag)}>${n.text ? ' “' + esc(n.text.slice(0, 40)) + '”' : ''}` : n.kind === 'action' ? esc(n.title || n.slug) : n.kind === 'shot' ? `${(n.images || []).length} image(s)${n.where ? ' · ' + esc(n.where) : ''}` : ''
+    el.innerHTML = `<div class="h"><span class="chip ${esc(n.status)}">${esc(n.status)}</span><b>${esc(kind)}</b><span class="sp"></span><span class="muted" style="font-size:11px">${esc(when(n.created))}</span></div>
+      ${where ? `<div class="meta">${where}${n.route ? ' · ' + esc(n.route) : ''}</div>` : ''}
+      <div class="note-text"></div>`
+    $('.note-text', el).textContent = n.note || ''
+    if (n.status === 'queued') {
+      const a = document.createElement('div'); a.className = 'acts'
+      a.innerHTML = '<button type="button" class="btn sm" data-a="edit">Edit</button><button type="button" class="btn sm danger" data-a="rm">Remove</button>'
+      a.onclick = async (e) => {
+        const b = e.target.closest('button'); if (!b) return
+        if (b.dataset.a === 'rm') { await api('notes/' + n.id, { method: 'DELETE' }); return refresh() }
+        const ta = document.createElement('textarea'); ta.value = n.note || ''
+        $('.note-text', el).replaceWith(ta); ta.focus()
+        b.textContent = 'Save'; b.dataset.a = 'save'
+        b.onclick = async (ev) => { ev.stopPropagation(); await api('notes/' + n.id, { method: 'PATCH', body: JSON.stringify({ note: ta.value }) }); refresh() }
+      }
+      el.appendChild(a)
+    }
+    return el
+  }
+
+  function drawPanel() {
+    const body = $('#pbody')
+    body.innerHTML = ''
+    const queued = S.notes.filter((n) => n.status === 'queued')
+    const archive = S.items.filter((x) => x.status !== 'pending')
+    $('#c-notes').textContent = queued.length
+    $('#c-notes').classList.toggle('hot', queued.length > 0)
+    $('#c-previews').textContent = pending().length
+    $('#c-previews').classList.toggle('hot', pending().length > 0)
+    $('#c-archive').textContent = archive.length
+    $('#send').disabled = !queued.length
+    $('#send-hint').textContent = queued.length ? `${queued.length} note${queued.length === 1 ? '' : 's'} ready` : 'Nothing to send'
+
+    if (panel === 'notes') {
+      if (!S.notes.length && !S.messages.length) {
+        body.innerHTML = `<div class="welcome"><b>Point at what should change.</b><ol><li>Press <b>Point</b> (or hold <kbd>Alt</kbd>) and click any element: buttons, inputs, anything.</li><li>Say what should change. The page is saved exactly as you see it.</li><li><b>Send to Claude</b>. Each change comes back as a preview tab; your code doesn't change until you approve.</li></ol></div>`
+        return
+      }
+      if (queued.length) { body.insertAdjacentHTML('beforeend', '<div class="section-h">Ready to send</div>'); for (const n of queued) body.appendChild(noteCard(n)) }
+      // the conversation: sent notes and Claude's replies, newest first
+      const feed = [...S.notes.filter((n) => n.status !== 'queued').map((n) => ({ at: n.sent || n.created, n })), ...S.messages.map((m) => ({ at: m.at, m }))]
+        .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60)
+      if (feed.length) body.insertAdjacentHTML('beforeend', '<div class="section-h">Conversation</div>')
+      for (const f of feed) {
+        if (f.n) { body.appendChild(noteCard(f.n)); continue }
+        const d = document.createElement('div'); d.className = 'msg'
+        d.innerHTML = `<div class="who">Claude · ${esc(when(f.m.at))}</div><div class="note-text"></div>`
+        $('.note-text', d).textContent = f.m.text
+        body.appendChild(d)
+      }
+      return
+    }
+    if (panel === 'previews') {
+      const list = pending()
+      if (!list.length) { body.innerHTML = '<p class="muted">No previews waiting. Send some notes and Claude will make one per change.</p>'; return }
+      for (const it of list) body.appendChild(previewCard(it))
+      return
+    }
+    if (panel === 'archive') {
+      if (!archive.length) { body.innerHTML = '<p class="muted">Approved, implemented and discarded previews land here.</p>'; return }
+      for (const it of archive.sort((a, b) => String(b.archived || b.updated).localeCompare(String(a.archived || a.updated)))) {
+        const d = document.createElement('div'); d.className = 'card'
+        d.innerHTML = `<div class="h"><span class="chip ${esc(it.status)}">${esc(it.status)}</span><b></b></div><div class="meta">${esc(it.file || it.slug + '.html')} · ${esc(when(it.archived || it.updated))}</div><div class="acts"><a class="btn sm" target="_blank" rel="noopener" href="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}">Open</a></div>`
+        $('b', d).textContent = it.title || it.slug
+        body.appendChild(d)
+      }
+      return
+    }
+    if (panel === 'shot') body.appendChild(shotForm())
+  }
+
+  function previewCard(it) {
+    const d = document.createElement('div'); d.className = 'card'
+    const q = S.notes.find((n) => n.status === 'queued' && n.kind === 'action' && n.slug === it.slug)
+    d.innerHTML = `<div class="h"><b></b><span class="sp"></span>${q ? `<span class="chip queued">${esc(q.action)} queued</span>` : ''}</div>
+      <div class="meta">${esc(it.file || it.slug + '.html')}${it.route ? ' · ' + esc(it.route) : ''} · ${esc(when(it.updated))}</div>
+      <button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
+      <ol style="margin:4px 0;padding-left:18px;color:var(--ink-2)"></ol>
+      <label class="f">Change something first</label><textarea placeholder="e.g. a bit more padding; keep the icon"></textarea>
+      <div class="acts"><button type="button" class="btn ok" data-a="approve">Approve</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn danger" data-a="discard">Discard</button></div>`
+    $('b', d).textContent = it.title || it.slug
+    const ol = $('ol', d)
+    for (const n of it.notes || []) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ol.appendChild(li) }
+    const th = $('.thumb', d), fr = $('iframe', th)
+    new ResizeObserver(() => { fr.style.transform = `scale(${th.clientWidth / 1440})` }).observe(th)
+    th.onclick = () => show(it.slug)
+    const ta = $('textarea', d)
+    d.querySelector('.acts').onclick = async (e) => {
+      const b = e.target.closest('button[data-a]'); if (!b) return
+      const action = b.dataset.a, note = ta.value.trim()
+      if (action === 'modify' && !note) { ta.focus(); ta.placeholder = 'Say what to change first'; return }
+      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note }) })
+      toast(`${action[0].toUpperCase() + action.slice(1)} queued · Send to Claude when ready`)
+      refresh()
+    }
+    return d
+  }
+
+  // screenshots → one queued note; the form resets once it is queued
+  const shots = []
+  function shotForm() {
+    const f = document.createElement('form')
+    f.innerHTML = `<p class="muted" style="margin-top:0">For screens the preview can't show: a native window, or a state the app can't reach here.</p>
+      <div class="drop" tabindex="0" role="button" aria-label="Add screenshots: click, drop or paste"><b>Drop, paste or click</b><br><span class="muted" style="font-size:12px">up to 6 images</span></div>
+      <input type="file" accept="image/*" multiple hidden><div class="shots"></div>
+      <label class="f">What should change? <span class="req">*</span></label><textarea name="note"></textarea>
+      <label class="f">Where in the app</label><input type="text" name="where" placeholder="e.g. Settings → Accounts">
+      <div class="acts"><button type="submit" class="btn pri">Add to notes</button><button type="reset" class="btn">Clear</button></div><p class="status"></p>`
+    const drop = $('.drop', f), file = $('input[type=file]', f), grid = $('.shots', f), st = $('.status', f)
+    const draw = () => { grid.innerHTML = ''; shots.forEach((s, i) => { const x = document.createElement('div'); x.innerHTML = '<img alt=""><button type="button" aria-label="Remove">×</button>'; $('img', x).src = s.dataUrl; $('button', x).onclick = () => { shots.splice(i, 1); draw() }; grid.appendChild(x) }) }
+    const add = async (files) => {
+      for (const fl of files) {
+        if (!fl.type.startsWith('image/') || shots.length >= 6) continue
+        shots.push({ name: (fl.name || 'pasted').replace(/\.[^.]+$/, ''), dataUrl: await shrink(fl) })
+      }
+      draw()
+    }
+    drop.onclick = () => file.click()
+    drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click() } }
+    file.onchange = () => { add([...file.files]); file.value = '' }
+    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over') }
+    drop.ondragleave = () => drop.classList.remove('over')
+    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]) }
+    f.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.items || [])].filter((x) => x.kind === 'file').map((x) => x.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); add(fs) } })
+    f.onreset = () => { shots.splice(0); draw() }
+    f.onsubmit = async (e) => {
+      e.preventDefault()
+      const note = f.note.value.trim()
+      if (!note) { st.textContent = 'Say what should change.'; st.className = 'status err'; f.note.focus(); return }
+      try {
+        await api('shots', { method: 'POST', body: JSON.stringify({ note, where: f.where.value.trim(), images: shots }) })
+        f.reset(); st.textContent = 'Added to notes. Send to Claude when ready.'; st.className = 'status ok'
+        refresh()
+      } catch (err) { st.textContent = err.message; st.className = 'status err' }
+    }
+    draw()
+    return f
+  }
+  function shrink(fl) {
+    return new Promise((res) => {
+      const url = URL.createObjectURL(fl), img = new Image()
+      img.onload = () => { const s = Math.min(1, 1400 / img.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82)) }
+      img.src = url
+    })
+  }
+
+  $('#send').onclick = async () => {
+    const r = await api('send', { method: 'POST', body: '{}' })
+    toast(`Sent ${r.sent} note${r.sent === 1 ? '' : 's'} to Claude`)
+    refresh()
+  }
+
+  // ---------- state + live updates ----------
+  async function refresh() {
+    try { S = await api('state') } catch { return }
+    if (current !== 'app' && !pending().some((x) => x.slug === current)) show('app')
+    drawTabs()
+    if (pop.style.display !== 'block' && !document.activeElement?.closest?.('#pbody')) drawPanel()
+    else updateCounts()
+  }
+  function updateCounts() { const keep = panel; const a = document.activeElement; if (a && a.closest('#pbody')) { const q = S.notes.filter((n) => n.status === 'queued').length; $('#c-notes').textContent = q; $('#send').disabled = !q; $('#send-hint').textContent = q ? `${q} note${q === 1 ? '' : 's'} ready` : 'Nothing to send' } else { panel = keep; drawPanel() } }
+  const es = new EventSource('/__livemark/api/events')
+  es.addEventListener('change', (e) => {
+    const files = JSON.parse(e.data).files || []
+    refresh()
+    if (current !== 'app' && files.some((f) => f === current + '.html')) { frame.src = srcFor(current); toast('Preview updated') }
+  })
+  es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt · reloaded') } })
+
+  // the app opens first; a proposal page knows how to switch Before/After when embedded (livemarkView)
+  refresh().then(() => show('app'))
+})()
+</script>
+</body>
+</html>

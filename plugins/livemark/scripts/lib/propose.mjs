@@ -1,22 +1,22 @@
-// `livemark propose`: a captured page → .lavish/livemark/<slug>.html, the HTML preview of one change.
+// `livemark propose`: a captured page → .livemark/<slug>.html, the HTML preview of one change.
 // The page's body stays where it was (so the app's `body > #root` CSS still applies) between
 // <!-- livemark:after --> markers: that is what the agent edits. An untouched copy sits in
-// <template id="livemark-before">, and a small bar (outside <body>, ignored by Lavish) flips Before/After and
-// outlines what changed ([data-livemark-changed]).
+// <template id="livemark-before">. In the workspace's frame the page answers livemarkView('before'|'after') and
+// livemarkChanges(on) (outlines [data-livemark-changed]); opened on its own it shows a small bar for the same.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { ensureDir, readState, takenSlugs, uniqueSlug, upsertItem, writeState } from './core.mjs'
-import { withPin, withoutPin } from './inject.mjs'
 
 export const AFTER_START = '<!-- livemark:after (edit the change here) -->'
 export const AFTER_END = '<!-- /livemark:after -->'
 
-const BAR = `<script data-livemark-proposal>(() => {
+const SCRIPT = `<script data-livemark-proposal>(() => {
   const meta = JSON.parse(document.getElementById('livemark-meta').textContent)
   const body = document.body
   const marks = () => { let s = null, e = null; for (const n of body.childNodes) if (n.nodeType === 8) { if (/^ livemark:after/.test(n.data)) s = n; else if (/^ \\/livemark:after/.test(n.data)) e = n } return [s, e] }
   let afterFrag = null
-  function show(which) {
+  let bar = null
+  window.livemarkView = (which) => {
     const [s, e] = marks()
     if (!s || !e) return
     if (which === 'before' && !afterFrag) {
@@ -27,35 +27,33 @@ const BAR = `<script data-livemark-proposal>(() => {
       const r = document.createRange(); r.setStartAfter(s); r.setEndBefore(e); r.deleteContents()
       s.after(afterFrag); afterFrag = null
     }
-    for (const b of root.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === which))
+    if (bar) for (const b of bar.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === which))
   }
-  const host = document.createElement('div')
-  host.setAttribute('data-lavish-ui', ''); host.setAttribute('data-livemark-ui', '')
-  host.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646'
-  const root = host.attachShadow({ mode: 'open' })
-  root.innerHTML = '<style>' +
-    '.bar{display:flex;gap:8px;align-items:center;background:#16181d;color:#eee;border:1px solid #f4c95d;border-radius:999px;padding:6px 8px 6px 14px;font:12px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:90vw}' +
-    '.t{font-weight:600;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s{color:#999}' +
-    'button{font:inherit;border:1px solid #444;background:#23262d;color:#ddd;border-radius:999px;padding:3px 10px;cursor:pointer}' +
-    'button[aria-pressed=true]{background:#f4c95d;color:#111;border-color:#f4c95d}' +
-    '.notes{position:absolute;bottom:42px;left:0;right:0;background:#16181d;border:1px solid #444;border-radius:10px;padding:8px 12px;font:12px/1.45 system-ui,sans-serif;color:#ddd;max-height:40vh;overflow:auto}' +
-    '.notes li{margin:2px 0} .notes code{color:#f4c95d;font:11px ui-monospace,Consolas,monospace}</style>' +
-    '<div class="notes" hidden><ol></ol></div><div class="bar"><span class="t"></span><span class="s">Livemark</span>' +
-    '<button data-v="before" aria-pressed="false">Before</button><button data-v="after" aria-pressed="true">After</button>' +
-    '<button class="c" aria-pressed="false">Show changes</button><button class="n">Notes</button></div>'
-  root.querySelector('.t').textContent = meta.title
-  const ol = root.querySelector('ol')
-  for (const n of meta.notes || []) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; if (n.text && n.note) { const c = document.createElement('code'); c.textContent = ' on “' + String(n.text).slice(0, 50) + '”'; li.append(c) } ol.append(li) }
-  root.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => show(b.dataset.v)))
+  window.livemarkChanges = (on) => document.documentElement.classList.toggle('livemark-show-changes', !!on)
   const style = document.createElement('style')
   style.setAttribute('data-livemark-ui', '')
-  style.textContent = 'html.livemark-show-changes [data-livemark-changed]{outline:2px dashed #f4c95d !important;outline-offset:2px !important}'
+  style.textContent = 'html.livemark-show-changes [data-livemark-changed]{outline:2px dashed #f59e0b !important;outline-offset:2px !important}'
   document.head.append(style)
-  root.querySelector('.c').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', String(document.documentElement.classList.toggle('livemark-show-changes')))
-  root.querySelector('.n').onclick = () => { const n = root.querySelector('.notes'); n.hidden = !n.hidden }
-  document.documentElement.append(host)
-  // a captured page may remember scroll positions
   for (const el of document.querySelectorAll('[data-livemark-scroll-top]')) el.scrollTop = Number(el.getAttribute('data-livemark-scroll-top'))
+  let framed = true
+  try { framed = window.top !== window } catch {}
+  if (framed) return // the workspace drives it
+  const host = document.createElement('div')
+  host.setAttribute('data-livemark-ui', '')
+  host.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646'
+  bar = host.attachShadow({ mode: 'open' })
+  bar.innerHTML = '<style>' +
+    '.bar{display:flex;gap:6px;align-items:center;background:#161922;color:#e7e9f0;border:1px solid #363c4d;border-radius:10px;padding:5px 6px 5px 12px;font:12px/1.3 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:90vw}' +
+    '.t{font-weight:600;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:4px}' +
+    'button{font:inherit;border:1px solid #363c4d;background:#1c202b;color:#aab0c2;border-radius:7px;padding:3px 9px;cursor:pointer}' +
+    'button[aria-pressed=true]{background:#6366f1;color:#fff;border-color:#6366f1}</style>' +
+    '<div class="bar"><span class="t"></span>' +
+    '<button data-v="before" aria-pressed="false">Before</button><button data-v="after" aria-pressed="true">After</button>' +
+    '<button class="c" aria-pressed="false">Changes</button></div>'
+  bar.querySelector('.t').textContent = meta.title
+  bar.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => window.livemarkView(b.dataset.v)))
+  bar.querySelector('.c').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', String(window.livemarkChanges(!document.documentElement.classList.contains('livemark-show-changes'))))
+  document.documentElement.append(host)
 })()</script>`
 
 function resolveFrom(p, from) {
@@ -73,16 +71,19 @@ export function parseNotes(raw) {
   }
 }
 
-/** Builds the proposal page from a captured page's HTML. */
+/** Builds the proposal page from a captured page's HTML (a pin's page, a snapshot, or an earlier proposal). */
 export function proposalHtml(page, meta) {
-  const html = withoutPin(page).replace(/<script data-livemark-proposal>[\s\S]*?<\/script>\s*/g, '')
+  let html = page.replace(/<script data-livemark-[a-z]+>[\s\S]*?<\/script>\s*/g, '').replace(/<script type="application\/json" id="livemark-meta">[\s\S]*?<\/script>\s*/g, '')
+  // an earlier proposal as the base: start from its After
+  const after = new RegExp(`${AFTER_START.replace(/[()]/g, '\\$&')}([\\s\\S]*?)${AFTER_END}[\\s\\S]*?<template id="livemark-before">[\\s\\S]*?</template>`).exec(html)
+  if (after) html = html.replace(after[0], after[1].trim())
   const m = /<body([^>]*)>([\s\S]*)<\/body>/i.exec(html)
   if (!m) throw new Error('the base page has no <body>')
   const inner = m[2].trim()
   const metaTag = `<script type="application/json" id="livemark-meta">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>`
   const head = html.slice(0, m.index).replace(/<\/head>/i, () => `${metaTag}\n</head>`)
-  const body = `<body${m[1]}>\n${AFTER_START}\n${inner}\n${AFTER_END}\n<template id="livemark-before">\n${inner}\n</template>\n${BAR}\n</body>`
-  return withPin(head + body + html.slice(m.index + m[0].length))
+  const body = `<body${m[1]}>\n${AFTER_START}\n${inner}\n${AFTER_END}\n<template id="livemark-before">\n${inner}\n</template>\n${SCRIPT}\n</body>`
+  return head + body + html.slice(m.index + m[0].length)
 }
 
 export async function propose(p, cfg, opt) {
@@ -96,7 +97,7 @@ export async function propose(p, cfg, opt) {
   const from = opt.from && opt.from !== true ? String(opt.from) : null
   // --from is a captured page (a file), or a route/URL to snapshot now; a file that is not there is an error
   let base = from && !isRouteLike(from) ? resolveFrom(p, from) : null
-  if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .lavish/livemark-snaps/, .lavish/livemark/, the repo): pass a captured file, or a route like "#/settings"`)
+  if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .livemark/snaps/, .livemark/, the repo): pass a captured file, or a route like "#/settings"`)
   if (!base) base = await snapshot(p, cfg, from || (opt.route && opt.route !== true ? String(opt.route) : '/'), {})
   const notes = parseNotes(opt.notes)
   const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="livemark-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'

@@ -1,13 +1,14 @@
-// Builds the app into .lavish/livemark/app/ with relative asset paths, then makes its index.html work inside Lavish
-// (assets from the livemark server, storage shim, the Alt+click pin: see inject.mjs).
+// Builds the app into .livemark/app/. The Livemark server serves it at / on the same origin as the workspace, so the
+// build runs as it is: nothing is injected. Only a CSP <meta> is dropped (it could forbid the workspace's frame).
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ensureToken } from './core.mjs'
-import { prepareIndex } from './inject.mjs'
-import { serveOrigin } from './serve.mjs'
 
 const fill = (s, out) => String(s).replaceAll('{out}', out)
+
+export function stripCsp(html) {
+  return html.replace(/<meta[^>]+http-equiv=["']?content-security-policy["']?[^>]*>\s*/gi, '')
+}
 
 export function runBuild(p, cfg, { quiet = false } = {}) {
   const b = cfg.build
@@ -17,7 +18,7 @@ export function runBuild(p, cfg, { quiet = false } = {}) {
 
   if (b.copy) {
     rmSync(out, { recursive: true, force: true })
-    cpSync(cwd, out, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|\.lavish)([\\/]|$)/.test(src) })
+    cpSync(cwd, out, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|\.livemark)([\\/]|$)/.test(src) })
   } else {
     const env = { ...process.env }
     for (const [k, v] of Object.entries(b.env || {})) env[k] = fill(v, out)
@@ -37,7 +38,8 @@ export function runBuild(p, cfg, { quiet = false } = {}) {
   }
   const index = join(out, 'index.html')
   if (!existsSync(index)) throw new Error(`the build produced no index.html in ${out}`)
-  writeFileSync(index, prepareIndex(readFileSync(index, 'utf8'), serveOrigin(cfg), ensureToken(p)))
-
+  const html = readFileSync(index, 'utf8')
+  const clean = stripCsp(html)
+  if (clean !== html) writeFileSync(index, clean)
   return index
 }
