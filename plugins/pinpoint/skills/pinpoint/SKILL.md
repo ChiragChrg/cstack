@@ -1,6 +1,6 @@
 ---
 name: pinpoint
-description: Annotate the running app in the browser and turn each note into an HTML preview of the change, implemented only when the person approves it. Use for /pinpoint, "let me point at the UI", "annotate the app", "mark up the live app", or when someone wants to show (not describe) what to change in a web or desktop-webview UI.
+description: Annotate any running web UI in the browser (a local dev server, a server-rendered site, a staging URL, a desktop app's web view) and turn each note into an HTML preview of the change, implemented only when the person approves it. Use for /pinpoint, "let me point at the UI", "annotate the app", "mark up the live app", or when someone wants to show (not describe) what to change in a UI.
 ---
 
 # Pinpoint
@@ -25,20 +25,25 @@ CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/pinpoint.
 ## 1. Start
 1. `$LM init`. On the first run it detects the app and writes `config.json`. Show the config to the person (one
    short line per field) and let them correct it.
-2. Get the app in:
-   - **dev server** (interactive and live, so saved changes show at once; the default whenever `config.dev` is set):
-     just `$LM open` (step 3). It starts `config.dev.cmd` itself when nothing answers at `config.dev.url` (output in
-     `.pinpoint/dev.log`) and stops it when it closes.
-   - **build** (interactive; the frontend without its backend, so sample data or empty states): `$LM build`.
-   - **anything else** (real data, a logged-in page, a desktop app's window, or no web frontend at all): the person
-     uses the workspace's **Capture** button: a URL (Pinpoint's own headless browser), a debugging port (a desktop
-     web view or their own Chrome started with `--remote-debugging-port`; WebView2:
-     `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`), or screenshots. A capture opens on the
-     stage like a preview and can be pointed at. From the command line: `$LM snapshot <url|current> --live`.
-3. `$LM open` in the background (it keeps running and opens the browser). Each repo has its own port
-   (`config.serve.port`); if the port is taken by something else, pick another there and open again.
-4. `$LM wait` in the background. Tell the person, in two lines: press **Point** (or hold **Alt**) and click any
-   element to add a note; press **Send to Claude** when ready.
+   - If it ends with **Not recognised** (`needs` in the config), ask the person in one question where the app runs
+     and the command that starts it, then `$LM init --url <address> [--cmd "<command>"] [--cwd <dir>]`. Any address
+     works, local or remote (`https://staging…`); without `--cmd` Pinpoint only passes it through. If there is no
+     running app at all, skip this: Capture alone works.
+   - To change the address later: `$LM init --url …` again (the rest of the config is kept).
+2. `$LM open` in the background (it keeps running and opens the browser). It shows `config.dev.url` passed
+   through (interactive and live; it starts `config.dev.cmd` when nothing answers there, output in
+   `.pinpoint/dev.log`), else the build (`$LM build` first: the frontend without its backend). Each repo has its
+   own port (`config.serve.port`); if the port is taken by something else, pick another there and open again.
+3. `$LM wait` in the background. Tell the person, in two lines: press **Point** (or hold **Alt**) and click any
+   element to add a note; press **Send to Agent** when ready.
+
+Anything the app view cannot show (real data, a page behind a sign-in, a desktop app's window, a site with no source
+here) comes in through the workspace's **Capture** button, which the person uses: a URL (Pinpoint's headless
+browser), a debugging port (a desktop web view or their own Chrome started with `--remote-debugging-port=9222`;
+WebView2: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`), or screenshots. A capture opens on
+the stage and is pointed at like the app; its pins arrive as ordinary PINs. When the workspace warns that the app did
+not load through Pinpoint (a sign-in redirect to another site, an error answer, a refused certificate), suggest
+Capture from their own browser. From the command line: `$LM snapshot <url|current> --live`.
 
 Routes: `#/path` for hash routes, `/path` for a server's paths, `current` for what a live window shows. Git Bash
 rewrites path-like arguments (`/x`, `#/x`); the CLI undoes that.
@@ -81,7 +86,8 @@ A change to that preview. Edit the After part of the same `<slug>.html` (never a
 2. Find the source: grep for the element's text, the class names in the selector and HTML, and the route's page
    component. Implement the change so the real UI matches the preview's After part; touch only what it needs.
 3. Run `config.verify` if set; fix what it reports in the files you changed.
-4. Build mode: `$LM build` (the workspace reloads the app). Dev mode: nothing to do, the dev server reloads it.
+4. Build mode: `$LM build` (the workspace reloads the app). Dev mode: nothing to do, the dev server reloads it
+   (a server-rendered app may need its server restarted: say so). A capture does not update: say "Capture again".
 5. `$LM state set <slug> implemented` (it moves to the Archive), reply with the changed files and what to look at,
    and propose a commit message in the user's format. Do not commit.
 
@@ -94,4 +100,4 @@ as a pin, from a base page you write by hand: a self-contained page in the app's
 screenshot, saved in `.pinpoint/snaps/`, passed to `propose --from <that file>`.
 
 ## Commands
-`$LM help`: `init`, `build`, `open`, `wait`, `reply`, `snapshot`, `propose`, `slug`, `state list|set|note`, `where`.
+`$LM help`: `init [--url --cmd --cwd]`, `build`, `open`, `wait`, `reply`, `snapshot`, `propose`, `slug`, `state list|set|note`, `where`.

@@ -107,6 +107,15 @@
   .pop-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px }
   .pop textarea { min-height: 72px; border-color: transparent; background: var(--raise) }
   .pop-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px }
+  .issue { position: absolute; z-index: 6; left: 50%; top: 12px; transform: translateX(-50%); width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(245, 165, 36, .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .45); font-size: 12.5px; color: var(--ink-2) }
+  .issue .ico { color: var(--pin); margin-top: 2px }
+  .issue b { color: var(--ink); font-weight: 600; display: block }
+  .issue .txt { flex: 1; min-width: 0 }
+  .issue .acts { display: flex; gap: 6px; flex: none }
+  .issue button { border: 1px solid var(--line-2); background: none; color: var(--ink); border-radius: 7px; padding: 3px 10px; font-weight: 500; white-space: nowrap }
+  .issue button.pri { background: var(--brand); border-color: var(--brand); color: #fff }
+  .issue button:hover { background: var(--raise) }
+  .issue button.pri:hover { background: var(--brand-hover) }
   .empty-stage { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--ink-3); padding: 30px; background: var(--bg) }
   .empty-stage b { color: var(--ink); display: block; font-size: 15px; margin-bottom: 4px }
   .toast { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 8px); background: var(--raise); border: 1px solid var(--line-2); color: var(--ink); border-radius: 10px; padding: 8px 14px; font-size: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none }
@@ -267,6 +276,7 @@
     <iframe id="frame-b" title="Before" hidden tabindex="-1"></iframe>
     <div class="cmp-ui" id="cmp-ui" hidden><span class="cmp-label b">Before</span><span class="cmp-label a">After</span><div class="handle" id="handle" role="slider" aria-label="Compare" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i></i></div></div>
     <div class="empty-stage" id="empty" hidden></div>
+    <div class="issue" id="issue" hidden role="status"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span class="txt"><b>Your app did not load through Pinpoint</b><span id="issue-text"></span></span><span class="acts"><button type="button" class="pri" id="issue-cap">Capture instead</button><button type="button" id="issue-x" title="Hide this">Dismiss</button></span></div>
     <div class="overlay" id="overlay">
       <div class="hl" id="hl"><b id="hl-label"></b></div>
       <div class="box" id="box"></div>
@@ -364,6 +374,7 @@
   }
   // previews open from the Previews panel; while one is open, the header's "App" goes back and its card is marked
   function drawTabs() {
+    drawIssue()
     $('#back-app').hidden = current === 'app'
     for (const c of document.querySelectorAll('#pbody .pcard')) c.classList.toggle('viewing', c.dataset.slug === current)
     // a capture: where it came from, how old it is, and a way to take it again
@@ -631,6 +642,31 @@
   }
   addEventListener('keydown', keys); addEventListener('keyup', keys)
   frame.addEventListener('load', wire)
+
+  // ---------- when the app does not load through Pinpoint ----------
+  // the server reports redirects to another site, error answers and refused certificates; the page itself tells when the
+  // app navigated somewhere this page cannot read (left Pinpoint's address). Capture from a URL or a browser works then.
+  let leftIssue = null, dismissed = null
+  frame.addEventListener('load', () => {
+    if (current !== 'app' || !frame.getAttribute('src')) { leftIssue = null; return drawIssue() }
+    let away = false
+    try { away = frame.contentWindow.location.origin !== location.origin } catch { away = true }
+    leftIssue = away ? { kind: 'left', detail: 'It moved to another address (often a sign-in page or a link to the real site), which the workspace cannot point at.' } : null
+    drawIssue()
+  })
+  function drawIssue() {
+    const issue = current === 'app' ? (leftIssue || S.appIssue) : null
+    const show = !!issue && issue.detail !== dismissed
+    $('#issue').hidden = !show
+    if (show) $('#issue-text').textContent = issue.detail + ' Capture it from its URL, or from your own browser through a debugging port.'
+  }
+  $('#issue-x').onclick = () => { dismissed = (leftIssue || S.appIssue)?.detail; drawIssue() }
+  $('#issue-cap').onclick = () => {
+    openCapMenu()
+    const u = $('form[data-from=url] input', capMenu)
+    if (S.devUrl && !u.value) u.value = S.devUrl
+    u.focus()
+  }
 
   // ---------- side panel ----------
   for (const b of document.querySelectorAll('.ptab')) b.onclick = () => setPanel(b.dataset.p)
@@ -906,6 +942,7 @@
       toast('Preview updated')
     }
   })
+  es.addEventListener('issue', (e) => { S.appIssue = JSON.parse(e.data).issue; drawIssue() })
   es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt') } })
 
   refresh().then(() => show('app'))

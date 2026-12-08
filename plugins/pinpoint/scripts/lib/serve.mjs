@@ -8,6 +8,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
+import { connect as tlsConnect } from 'node:tls'
 import { connect as netConnect } from 'node:net'
 import { createReadStream, existsSync, openSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { dirname, extname, join, normalize, sep } from 'node:path'
@@ -110,26 +112,57 @@ export function appMode(cfg, wanted) {
   return mode
 }
 
-/** Passes a request to the dev server. Its frame-blocking headers are dropped: the workspace shows it in a frame. */
-function proxyHttp(req, res, target, onDown) {
+// a local dev server on https usually has a self-signed certificate: accepted there, never for a remote host
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1|[^.]+\.localhost|[^.]+\.test)$/i
+const tlsOpts = (t) => (t.protocol === 'https:' ? { servername: t.hostname.replace(/^\[|\]$/g, ''), rejectUnauthorized: !LOCAL.test(t.hostname) } : {})
+const portOf = (t) => Number(t.port) || (t.protocol === 'https:' ? 443 : 80)
+
+/** Passes a request to the dev server. Its frame-blocking headers are dropped: the workspace shows it in a frame.
+ * onPage hears how each page load (not its files) went, so the workspace can say when the app did not load here. */
+function proxyHttp(req, res, target, onDown, onPage) {
   const t = new URL(target)
   const headers = { ...req.headers, host: t.host }
-  const up = httpRequest({ hostname: t.hostname, port: t.port || 80, path: req.url, method: req.method, headers }, (r) => {
+  // the app's own requests name this server as their origin; the dev server may check it
+  if (headers.origin) headers.origin = t.origin
+  if (headers.referer) headers.referer = t.origin + new URL(headers.referer, t.origin).pathname
+  const page = /^(i?frame|document)$/.test(String(req.headers['sec-fetch-dest'] || ''))
+  const send = t.protocol === 'https:' ? httpsRequest : httpRequest
+  const up = send({ hostname: t.hostname.replace(/^\[|\]$/g, ''), port: portOf(t), path: req.url, method: req.method, headers, ...tlsOpts(t) }, (r) => {
     const h = { ...r.headers }
     delete h['x-frame-options']
     if (h['content-security-policy']) h['content-security-policy'] = String(h['content-security-policy']).replace(/frame-ancestors[^;]*;?/gi, '')
-    if (h.location && String(h.location).startsWith(t.origin)) h.location = String(h.location).slice(t.origin.length) || '/'
+    let away = null
+    if (h.location) {
+      const loc = new URL(String(h.location), t.origin)
+      if (loc.origin === t.origin) h.location = loc.pathname + loc.search + loc.hash
+      else away = loc.host
+    }
+    // this server is plain http on 127.0.0.1: cookies for an https site or another domain would be dropped
+    if (t.protocol === 'https:' && h['set-cookie']) h['set-cookie'] = [].concat(h['set-cookie']).map((c) => c.replace(/;\s*secure/gi, '').replace(/;\s*domain=[^;]*/gi, '').replace(/;\s*samesite=none/gi, '; SameSite=Lax'))
+    if (page && onPage) {
+      const code = r.statusCode || 502
+      onPage(away ? { kind: 'redirect', detail: `The app sent you to ${away} (a sign-in page?), which cannot be shown through Pinpoint.` }
+        : code >= 400 ? { kind: 'status', detail: `The app answered ${code} for ${req.url.slice(0, 120)}.` } : code < 300 ? null : undefined)
+    }
     res.writeHead(r.statusCode || 502, h)
     r.pipe(res)
   })
-  up.on('error', () => { if (!res.headersSent) onDown(); else res.destroy() })
+  up.on('error', (e) => {
+    if (res.headersSent) return res.destroy()
+    if (page && onPage && /CERT|SSL|TLS/i.test(String(e?.code || e?.message))) {
+      onPage({ kind: 'tls', detail: `${t.host}'s certificate was refused: ${e.code || e.message}.` })
+      return res.writeHead(502).end()
+    }
+    onDown()
+  })
   req.pipe(up)
 }
 
 /** Passes a WebSocket (the dev server's hot reload) through, byte for byte. */
 function proxyUpgrade(req, socket, head, target) {
   const t = new URL(target)
-  const up = netConnect(Number(t.port) || 80, t.hostname, () => {
+  const open = t.protocol === 'https:' ? (cb) => tlsConnect({ port: portOf(t), host: t.hostname.replace(/^\[|\]$/g, ''), ...tlsOpts(t) }, cb) : (cb) => netConnect(portOf(t), t.hostname.replace(/^\[|\]$/g, ''), cb)
+  const up = open(() => {
     const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`]
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const k = req.rawHeaders[i]
@@ -145,7 +178,15 @@ function proxyUpgrade(req, socket, head, target) {
 }
 
 /** Is something answering at the dev server's address? */
-export const devUp = (cfg) => fetch(cfg.dev.url, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false)
+// (a connection is enough: an https dev server's certificate or a 404 at / still means it is running)
+export const devUp = (cfg) => new Promise((resolve) => {
+  const t = new URL(cfg.dev.url)
+  const s = netConnect(portOf(t), t.hostname.replace(/^\[|\]$/g, ''))
+  const done = (up) => { s.destroy(); resolve(up) }
+  s.setTimeout(1500, () => done(false))
+  s.once('connect', () => done(true))
+  s.once('error', () => done(false))
+})
 
 /** Where Capture looks by default: the last URL and debugging port used (an old snapshot.cdpPort counts as one). */
 export const captureDefaults = (cfg) => ({ url: cfg.capture?.url || null, port: cfg.capture?.port || cfg.snapshot?.cdpPort || null })
@@ -174,6 +215,14 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
   const origins = () => { const n = server.address().port; return [`http://127.0.0.1:${n}`, `http://localhost:${n}`] }
   const clients = new Set()
   const broadcast = (event, data) => { for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) }
+  // why the app did not load through Pinpoint (a redirect away, an error status, a refused certificate), until a page loads
+  let appIssue = null
+  const onPage = (issue) => {
+    if (issue === undefined) return // a redirect inside the app: wait for where it lands
+    if ((issue?.detail || null) === (appIssue?.detail || null)) return
+    appIssue = issue ? { ...issue, at: new Date().toISOString() } : null
+    broadcast('issue', { issue: appIssue })
+  }
 
   // live updates: state.json and proposal files change → the workspace refreshes what it shows; a rebuild reloads the app
   ensureDir(p.dir)
@@ -213,7 +262,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
         return proxyHttp(req, res, cfg.dev.url, () => {
           if (framed) return waiting(res, `The dev server is not running at ${cfg.dev.url}. This reloads when it is up.`, true)
           json(res, 502, { error: `the dev server is not running at ${cfg.dev.url}` })
-        })
+        }, onPage)
       }
       if (write) return json(res, 405, { error: 'read only' })
       // the app: the build
@@ -247,7 +296,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       const known = new Set(st.captures.map((c) => c.file))
       const older = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f) && !known.has(f)).map((f) => ({ id: 'old-' + f.replace(/\.html$/, ''), file: f, from: 'snapshot', label: f.replace(/^snap-|\.html$/g, ''), at: new Date(statSync(join(p.snaps, f)).mtimeMs).toISOString() })) : []
       const captures = [...st.captures, ...older].sort((a, b) => String(b.at).localeCompare(String(a.at)))
-      return json(res, 200, { ...st, captures, captureDefaults: captureDefaults(cfg), source: cfg.source, mode, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')) })
+      return json(res, 200, { ...st, captures, captureDefaults: captureDefaults(cfg), source: cfg.source, mode, appIssue, devUrl: mode === 'dev' ? cfg.dev.url : null, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')) })
     }
     if (path === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })

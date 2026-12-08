@@ -97,6 +97,28 @@ export function detect(root) {
     return cfg
   }
 
+  // a server-rendered app: its dev server, passed through as it is
+  for (const sv of SERVERS) {
+    const f = join(root, sv.file)
+    if (!existsSync(f) || (sv.match && !sv.match.test(readFileSync(f, 'utf8')))) continue
+    cfg.framework = sv.name
+    cfg.source = 'dev'
+    cfg.dev = { url: `http://localhost:${sv.port}`, cwd: '.', cmd: sv.cmd }
+    cfg.snapshot.url = cfg.dev.url
+    return cfg
+  }
+
+  // a package with a dev script Pinpoint does not know: it runs, but on which address is the person's to say
+  for (const dir of packageDirs(root)) {
+    const s = readJson(join(dir, 'package.json'))?.scripts || {}
+    const cmd = s.dev ? 'npm run dev' : s.start ? 'npm start' : null
+    if (!cmd) continue
+    cfg.source = 'dev'
+    cfg.dev = { url: null, cwd: relative(root, dir).replace(/\\/g, '/') || '.', cmd }
+    cfg.needs = ['dev.url']
+    return cfg
+  }
+
   // plain static site
   for (const d of CANDIDATE_DIRS) {
     if (existsSync(join(root, d, 'index.html'))) {
@@ -105,7 +127,31 @@ export function detect(root) {
       return cfg
     }
   }
-  cfg.source = 'screenshots'
-  cfg.notes.push('No web frontend found: use screenshot uploads on the review page, or set build/snapshot by hand.')
+  // nothing recognised: ask where the app runs (init --url), or use Capture alone
+  cfg.source = 'snapshot'
+  cfg.needs = ['dev.url', 'dev.cmd']
+  return cfg
+}
+
+// server-rendered frameworks: the file that marks one, its usual dev address, and how it starts
+const SERVERS = [
+  { file: 'manage.py', name: 'django', port: 8000, cmd: 'python manage.py runserver' },
+  { file: 'artisan', name: 'laravel', port: 8000, cmd: 'php artisan serve' },
+  { file: 'Gemfile', match: /['"]rails['"]/, name: 'rails', port: 3000, cmd: 'bin/rails server' },
+  { file: 'Gemfile', match: /['"]jekyll['"]/, name: 'jekyll', port: 4000, cmd: 'bundle exec jekyll serve' },
+  { file: 'mix.exs', match: /:phoenix\b/, name: 'phoenix', port: 4000, cmd: 'mix phx.server' },
+  { file: 'hugo.toml', name: 'hugo', port: 1313, cmd: 'hugo server' },
+  { file: 'requirements.txt', match: /^flask\b/im, name: 'flask', port: 5000, cmd: 'flask run' },
+  { file: 'pyproject.toml', match: /["']?flask\b/i, name: 'flask', port: 5000, cmd: 'flask run' },
+  { file: 'pyproject.toml', match: /["']?fastapi\b/i, name: 'fastapi', port: 8000, cmd: 'uvicorn main:app --reload' },
+]
+
+/** The person's own answer to "where does your app run?": init --url <address> [--cmd <start command>] [--cwd <dir>]. */
+export function setDev(cfg, { url, cmd, cwd }) {
+  if (!/^https?:\/\/[^\s/]+/.test(url || '')) throw new Error('--url needs an address like http://localhost:3000')
+  cfg.dev = { url: url.replace(/\/+$/, ''), cwd: cwd || cfg.dev?.cwd || '.', cmd: cmd === undefined ? cfg.dev?.cmd || null : cmd || null }
+  cfg.source = 'dev'
+  cfg.snapshot = { ...cfg.snapshot, url: cfg.dev.url }
+  delete cfg.needs
   return cfg
 }

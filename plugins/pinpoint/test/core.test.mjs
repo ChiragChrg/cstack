@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { paths, readState, writeState, updateState, upsertItem, setStatus, addMessage, slugify, uniqueSlug, takenSlugs, ensureIgnored, moveLegacyDir } from '../scripts/lib/core.mjs'
-import { detect } from '../scripts/lib/detect.mjs'
+import { detect, setDev } from '../scripts/lib/detect.mjs'
 import { stripCsp } from '../scripts/lib/build.mjs'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'pinpoint-'))
@@ -55,11 +55,33 @@ test('detect: vite app in frontend/, with a typecheck script', () => {
   assert.equal(c.verify, 'cd frontend && npm run typecheck')
 })
 
-test('detect: next.js goes to snapshots; nothing found goes to screenshots', () => {
+test('detect: next.js uses its dev server; nothing found asks where the app runs', () => {
   const a = tmp()
-  writeFileSync(join(a, 'package.json'), JSON.stringify({ dependencies: { next: '15' } }))
-  assert.equal(detect(a).source, 'snapshot')
-  assert.equal(detect(tmp()).source, 'screenshots')
+  writeFileSync(join(a, 'package.json'), JSON.stringify({ dependencies: { next: '15' }, scripts: { dev: 'next dev' } }))
+  assert.equal(detect(a).source, 'dev')
+  const none = detect(tmp())
+  assert.equal(none.source, 'snapshot')
+  assert.deepEqual(none.needs, ['dev.url', 'dev.cmd'])
+})
+
+test('detect: any stack: server frameworks by their marker file, an unknown dev script asks only for the address', () => {
+  const dj = tmp()
+  writeFileSync(join(dj, 'manage.py'), '')
+  assert.deepEqual(detect(dj).dev, { url: 'http://localhost:8000', cwd: '.', cmd: 'python manage.py runserver' })
+  const rails = tmp()
+  writeFileSync(join(rails, 'Gemfile'), "gem 'rails', '~> 7'")
+  assert.equal(detect(rails).framework, 'rails')
+  const other = tmp()
+  mkdirSync(join(other, 'web'))
+  writeFileSync(join(other, 'web', 'package.json'), JSON.stringify({ scripts: { start: 'node server.js' } }))
+  const o = detect(other)
+  assert.deepEqual([o.source, o.dev, o.needs], ['dev', { url: null, cwd: 'web', cmd: 'npm start' }, ['dev.url']])
+  // the person's answer: any address, local or not; no command = only passed through
+  setDev(o, { url: 'https://staging.example.com/' })
+  assert.deepEqual([o.dev, o.needs], [{ url: 'https://staging.example.com', cwd: 'web', cmd: 'npm start' }, undefined])
+  setDev(o, { url: 'http://localhost:9000', cmd: '' })
+  assert.equal(o.dev.cmd, null)
+  assert.throws(() => setDev(o, { url: 'localhost:9000' }), /--url needs an address/)
 })
 
 test('the build runs as it is: only a CSP meta is dropped', () => {

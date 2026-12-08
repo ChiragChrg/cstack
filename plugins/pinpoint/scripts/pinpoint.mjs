@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addMessage, ensureDir, ensureIgnored, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
-import { detect } from './lib/detect.mjs'
+import { detect, setDev } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
 import { appMode, devUp, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
 
@@ -15,12 +15,15 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo <dir> to point elsewhere)
 
   init [--force]                     detect the app, write .pinpoint/config.json, add .pinpoint/ to .gitignore
+  init --url <address> [--cmd <c>] [--cwd <dir>]
+                                     where the app runs (any stack, any host), and the command that starts it when it
+                                     is not running (left out: Pinpoint only passes the address through)
   build                              build the app into .pinpoint/app/ (the interactive preview)
   open [--no-browser]                start the workspace (app + notes in one page) and open it; keeps running.
                                      It shows the dev server when config.dev is set (started if it is not running), else
                                      the build (--dev / --build force one). Pages from anywhere else come in through the
                                      workspace's Capture button: a URL, a debugging port, or screenshots.
-  wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
+  wait [--timeout <s>]               block until the person presses "Send to Agent"; print the notes, mark them delivered
   ready <slug>                       the preview is done: its tab and buttons open up in the workspace
   reply <text>                       show a message in the workspace's conversation (also readies any draft preview)
   snapshot <#route|url|current> [--live] [--out f]
@@ -106,10 +109,19 @@ async function main() {
         cfg.serve = { ...cfg.serve, port: portFor(p.root) }
         writeConfig(p, cfg)
       }
+      if (typeof opt.url === 'string') {
+        setDev(cfg, { url: opt.url, cmd: typeof opt.cmd === 'string' ? opt.cmd : undefined, cwd: typeof opt.cwd === 'string' ? opt.cwd : undefined })
+        writeConfig(p, cfg)
+      }
       ensureDir(p.dir)
       updateState(p, (s) => { s.app = cfg.name })
       console.log(`${fresh ? 'wrote' : 'kept'} ${rel(p.config)}  (git: ${ensureIgnored(p.root)})`)
       console.log(JSON.stringify(cfg, null, 2))
+      if (cfg.needs?.length) {
+        console.log('\nNot recognised: ask the person where the app runs and how it starts, then:')
+        console.log('  pinpoint init --url <address, e.g. http://localhost:3000> [--cmd "<start command>"] [--cwd <dir>]')
+        console.log('Without one, the workspace still works: Capture brings in any page from a URL, a debugging port or screenshots.')
+      }
       return
     }
 

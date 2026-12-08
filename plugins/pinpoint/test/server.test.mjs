@@ -178,6 +178,37 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
   }
 })
 
+test('dev mode: a redirect to another site or an error answer is reported, and a page that loads clears it', async () => {
+  const { createServer } = await import('node:http')
+  const dev = createServer((req, res) => {
+    if (req.url === '/login') { res.writeHead(302, { location: 'https://auth.example.com/sso?x=1' }); return res.end() }
+    if (req.url === '/inside') { res.writeHead(302, { location: `http://${req.headers.host}/ok` }); return res.end() }
+    if (req.url === '/broken') { res.writeHead(500); return res.end('boom') }
+    res.writeHead(200, { 'content-type': 'text/html' }); res.end('<p>ok</p>')
+  })
+  await new Promise((r) => dev.listen(0, '127.0.0.1', r))
+  const p = paths(tmp())
+  const server = await startServer(p, { name: 'demo', source: 'dev', dev: { url: `http://127.0.0.1:${dev.address().port}` } }, { port: 0, startDev: false })
+  const base = `http://127.0.0.1:${server.address().port}`
+  const page = (path) => fetch(base + path, { redirect: 'manual', headers: { 'sec-fetch-dest': 'iframe' } })
+  const issue = async () => (await (await fetch(base + '/__pinpoint/api/state')).json()).appIssue
+  try {
+    assert.equal((await page('/inside')).headers.get('location'), '/ok') // inside the app: made relative, no warning
+    assert.equal(await issue(), null)
+    assert.equal((await page('/login')).headers.get('location'), 'https://auth.example.com/sso?x=1')
+    assert.match((await issue()).detail, /sent you to auth\.example\.com/)
+    await fetch(base + '/app.js') // a file, not a page: changes nothing
+    assert.equal((await issue()).kind, 'redirect')
+    await page('/broken')
+    assert.match((await issue()).detail, /answered 500/)
+    await page('/')
+    assert.equal(await issue(), null)
+  } finally {
+    server.close()
+    dev.close()
+  }
+})
+
 test('build lands whole: built beside app/, swapped in, then built.json', async () => {
   const { runBuild } = await import('../scripts/lib/build.mjs')
   const root = tmp()
