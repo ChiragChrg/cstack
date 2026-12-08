@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { addMessage, ensureDir, ensureIgnored, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
 import { detect } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
-import { appMode, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
+import { appMode, devUp, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
@@ -18,7 +18,8 @@ const USAGE = `livemark <command> [options]   (run inside the app's repo; --repo
   build                              build the app into .livemark/app/ (the interactive preview)
   open [--dev|--build] [--no-browser]
                                      start the workspace (app + notes in one page) and open it; keeps running
-                                     (--dev: the running dev server, live; --build: .livemark/app/; default: config.source)
+                                     (--dev: the dev server, live, started if it is not running; --build: .livemark/app/;
+                                      default: the dev server when config.dev is set; switch in the workspace header)
   wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
   reply <text>                       show a message in the workspace's conversation
   snapshot <#route|url|current> [--live] [--out f]
@@ -124,14 +125,13 @@ async function main() {
       if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .livemark/config.json`)
       if (st === 'mine') {
         if (!opt['no-browser']) openBrowser(url)
-        return console.log(`already open: ${url}`)
+        return console.log(`already open: ${url}${opt.dev || opt.build ? '  (switch between Live and Build in the workspace header)' : ''}`)
       }
       const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : undefined)
       await startServer(p, cfg, { mode })
       console.log(`Livemark workspace: ${url}  (app: ${mode === 'dev' ? `the dev server at ${cfg.dev.url}, live` : 'the build'})`)
       if (mode === 'dev') {
-        const up = await fetch(cfg.dev.url, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false)
-        if (!up) console.log(`the dev server is not running: start "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (in the background); the workspace shows it once it is up`)
+        if (!(await devUp(cfg))) console.log(`the dev server was not running: started "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (output: .livemark/dev.log); the workspace shows it once it is up`)
       } else if (!existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "livemark build" (the workspace reloads when it lands)')
       if (!opt['no-browser']) openBrowser(url)
       return // keeps running

@@ -96,7 +96,7 @@ test('server: the app at / with an index fallback, the workspace at /__livemark/
     assert.equal((await fetch(base + '/assets/missing.js')).status, 404)
     assert.notEqual(await (await fetch(base + '/..%2f..%2fconfig.json')).text(), '{}')
     const ws = await (await fetch(base + '/__livemark/')).text()
-    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build","mode":"build"\}/)
+    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build"\}/)
     assert.match(await (await fetch(base + '/__livemark/capture.js')).text(), /async function livemarkCapture\(win\)/)
   } finally {
     server.close()
@@ -160,6 +160,16 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
       s.on('error', reject)
     })
     assert.match(echoed, /101 Switching Protocols[\s\S]*ping/)
+    // the workspace's switch: Build serves .livemark/app/, Live the dev server again
+    const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__livemark/')).text())[1]
+    const mode = (m, t = token) => fetch(base + '/__livemark/api/mode', { method: 'POST', headers: { 'x-livemark': t, origin: base }, body: JSON.stringify({ mode: m }) })
+    assert.equal((await mode('build', 'nope')).status, 403)
+    assert.equal((await mode('nonsense')).status, 400)
+    assert.equal((await mode('build')).status, 200)
+    assert.equal((await (await fetch(base + '/__livemark/api/state')).json()).mode, 'build')
+    assert.notEqual(await (await fetch(base + '/src/main.tsx')).text(), `GET /src/main.tsx ${new URL(devUrl).host} `)
+    assert.equal((await mode('dev')).status, 200)
+    assert.match(await (await fetch(base + '/src/main.tsx')).text(), /^GET \/src\/main\.tsx/)
   } finally {
     server.close()
     dev.close()

@@ -28,8 +28,10 @@
   /* ── top bar ── */
   header { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); min-width: 0 }
   .logo { width: 22px; height: 22px; margin-right: 8px; display: block }
-  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--ok-ink); margin-right: 6px }
-  .live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ok-ink); box-shadow: 0 0 0 3px rgba(95, 214, 143, .18) }
+  .brand { font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); margin-right: 14px }
+  .mode-seg { margin-right: 10px }
+  .mode-seg .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); margin-right: 6px; vertical-align: 1px }
+  .mode-seg button[aria-pressed=true] .dot { background: var(--ok-ink); box-shadow: 0 0 0 3px rgba(95, 214, 143, .18) }
   .tabs { display: flex; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none }
   .tab { display: flex; align-items: center; gap: 7px; border: 0; background: none; border-radius: 7px; padding: 6px 10px; white-space: nowrap; color: var(--ink-3); max-width: 260px; font-weight: 500 }
   .tab span { overflow: hidden; text-overflow: ellipsis }
@@ -192,7 +194,10 @@
 <body>
 <header>
   <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Livemark"><title id="logo-title">Livemark</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
-  <span class="live" id="live" hidden title="The running dev server: changes show as soon as they are saved">Live</span>
+  <span class="brand">Livemark</span>
+  <div class="seg mode-seg" id="mode-seg" hidden role="group" aria-label="Where the app comes from">
+    <button type="button" data-m="dev" aria-pressed="false" title="Your running dev server: changes show as soon as they are saved"><span class="dot"></span>Live</button><button type="button" data-m="build" aria-pressed="false" title="The static build in .livemark/app/">Build</button>
+  </div>
   <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
     <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="slide" aria-pressed="false" title="Before over After, with a handle to drag">Slide</button><button type="button" data-v="split" aria-pressed="false" title="Before and After side by side">Split</button>
@@ -281,7 +286,6 @@
   let pointing = false, altDown = false
 
   const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2200) }
-  $('#live').hidden = LM.mode !== 'dev'
   if (LM.app) { document.title = 'Livemark · ' + LM.app; $('#logo-title').textContent = 'Livemark · ' + LM.app }
 
   // ---------- what the stage shows ----------
@@ -782,12 +786,25 @@
     refresh(true)
   }
 
+  // ---------- Live / Build ----------
+  const modeSeg = $('#mode-seg')
+  function drawMode() {
+    modeSeg.hidden = !S.canDev
+    for (const b of modeSeg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === S.mode))
+  }
+  modeSeg.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-m]')
+    if (!b || b.dataset.m === S.mode) return
+    try { await api('mode', { method: 'POST', body: JSON.stringify({ mode: b.dataset.m }) }) } catch { toast('Could not switch') }
+  })
+
   // ---------- state + live updates ----------
   // force: redraw even while something in the panel has focus (after the panel's own action)
   async function refresh(force) {
     try { S = await api('state') } catch { return }
     if (current !== 'app' && !pending().some((x) => x.slug === current)) show('app')
     drawTabs()
+    drawMode()
     const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea,input'))
     if (force || !busy) drawPanel()
   }
@@ -800,6 +817,12 @@
       if (compare) frameB.src = srcFor(current)
       toast('Preview updated')
     }
+  })
+  es.addEventListener('mode', async (e) => {
+    const { mode } = JSON.parse(e.data)
+    await refresh()
+    if (current === 'app') { const src = srcFor('app'); if (src) frame.src = src; else { frame.removeAttribute('src'); show('app') } }
+    toast(mode === 'dev' ? 'Live: your dev server' : 'Build')
   })
   es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt') } })
 

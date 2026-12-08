@@ -6,9 +6,10 @@
 // The app and the workspace share one origin, so the workspace reaches into the app's frame directly: nothing is
 // injected into the app. Writes need the per-run token the workspace page carries and a same-origin request.
 import { createHash, randomBytes } from 'node:crypto'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
 import { connect as netConnect } from 'node:net'
-import { createReadStream, existsSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, openSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from 'node:fs'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ensureDir, readState, updateState } from './core.mjs'
@@ -101,7 +102,8 @@ function pick(body) {
 
 /** Which app / serves: the running dev server (proxied, live reload) or the build in .livemark/app/. */
 export function appMode(cfg, wanted) {
-  const mode = wanted || (cfg.source === 'dev' ? 'dev' : 'build')
+  // the dev server whenever one is set up (live), unless the person asked for the build or uses snapshots
+  const mode = wanted || (cfg.dev?.url && (cfg.source === 'dev' || cfg.source === 'build') ? 'dev' : 'build')
   if (mode === 'dev' && !cfg.dev?.url) throw new Error('config.json has no dev.url (the running dev server, e.g. http://localhost:5173)')
   return mode
 }
@@ -140,8 +142,28 @@ function proxyUpgrade(req, socket, head, target) {
   socket.on('error', () => up.destroy())
 }
 
-export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}) {
-  const mode = appMode(cfg, wanted)
+/** Is something answering at the dev server's address? */
+export const devUp = (cfg) => fetch(cfg.dev.url, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false)
+
+export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, startDev = true } = {}) {
+  let mode = appMode(cfg, wanted)
+  // the dev server this server started (when none was running), stopped with it; its output goes to .livemark/dev.log
+  let devChild = null
+  async function ensureDev() {
+    if (!startDev || devChild || !cfg.dev?.cmd || (await devUp(cfg))) return
+    const log = openSync(join(ensureDir(p.dir), 'dev.log'), 'a')
+    devChild = spawn(cfg.dev.cmd, { cwd: join(p.root, cfg.dev.cwd || '.'), shell: true, stdio: ['ignore', log, log], windowsHide: true })
+    devChild.on('exit', () => { devChild = null })
+  }
+  function stopDev() {
+    if (!devChild) return
+    if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(devChild.pid)], { stdio: 'ignore' })
+    else devChild.kill()
+    devChild = null
+  }
+  if (mode === 'dev') ensureDev()
+  process.once('exit', stopDev)
+  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { stopDev(); process.exit(0) })
   const token = randomBytes(16).toString('hex')
   const origins = () => { const n = server.address().port; return [`http://127.0.0.1:${n}`, `http://localhost:${n}`] }
   const clients = new Set()
@@ -162,7 +184,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}
   })
 
   const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
-    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build', mode }).replace(/</g, '\\u003c')};`)
+    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
 
   const server = createServer(async (req, res) => {
     try {
@@ -216,7 +238,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}
     if (path === '/api/state' && req.method === 'GET') {
       // snapshots (not pin captures), newest first: what the stage shows when there is no build
       const snaps = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f)).map((f) => [f, statSync(join(p.snaps, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).map((x) => x[0]) : []
-      return json(res, 200, { ...readState(p), source: cfg.source, mode, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')), snaps })
+      return json(res, 200, { ...readState(p), source: cfg.source, mode, canDev: !!cfg.dev?.url, devUrl: cfg.dev?.url || null, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')), snaps })
     }
     if (path === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -272,6 +294,16 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}
       updateState(p, (s) => { s.notes.push(note) })
       return json(res, 200, note)
     }
+    // the workspace's Live / Build switch
+    if (path === '/api/mode' && req.method === 'POST') {
+      const body = JSON.parse(await readBody(req))
+      if (body.mode !== 'dev' && body.mode !== 'build') return json(res, 400, { error: 'mode is dev or build' })
+      if (body.mode === 'dev' && !cfg.dev?.url) return json(res, 400, { error: 'config.json has no dev.url' })
+      mode = body.mode
+      if (mode === 'dev') await ensureDev()
+      broadcast('mode', { mode })
+      return json(res, 200, { mode })
+    }
     if (path === '/api/send' && req.method === 'POST') {
       const batch = newId('b')
       const sent = updateState(p, (s) => {
@@ -293,7 +325,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => {
-      server.on('close', () => { watcher.close(); clearTimeout(appTimer); clearTimeout(timer); for (const c of clients) c.end() })
+      server.on('close', () => { stopDev(); watcher.close(); clearTimeout(appTimer); clearTimeout(timer); for (const c of clients) c.end() })
       resolve(server)
     })
   })
