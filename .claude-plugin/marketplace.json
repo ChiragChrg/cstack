@@ -1,0 +1,13 @@
+{
+  "name": "livemark",
+  "owner": { "name": "Oriv" },
+  "description": "Annotate your running app in the browser; review HTML previews of each change; approve to implement.",
+  "plugins": [
+    {
+      "name": "livemark",
+      "source": "./plugins/livemark",
+      "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement.",
+      "version": "0.1.0"
+    }
+  ]
+}
