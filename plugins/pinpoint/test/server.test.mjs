@@ -10,28 +10,28 @@ import { proposalHtml, propose, parseNotes, AFTER_START, AFTER_END } from '../sc
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
 
-const tmp = () => mkdtempSync(join(tmpdir(), 'livemark-'))
-const CLI = fileURLToPath(new URL('../scripts/livemark.mjs', import.meta.url))
-const PAGE = '<!doctype html>\n<html class="dark"><head><style>body{margin:0}</style></head><body class="x"><div id="root"><button>Go</button></div><script data-livemark-pin>old</script></body></html>'
+const tmp = () => mkdtempSync(join(tmpdir(), 'pinpoint-'))
+const CLI = fileURLToPath(new URL('../scripts/pinpoint.mjs', import.meta.url))
+const PAGE = '<!doctype html>\n<html class="dark"><head><style>body{margin:0}</style></head><body class="x"><div id="root"><button>Go</button></div><script data-pinpoint-pin>old</script></body></html>'
 
 test('proposal: body stays in place between the after markers, a before copy, meta, no old scripts', () => {
   const h = proposalHtml(PAGE, { slug: 's', title: 'T', notes: [{ note: 'n' }] })
   assert.ok(h.indexOf(AFTER_START) < h.indexOf('<div id="root">') && h.indexOf('<div id="root">') < h.indexOf(AFTER_END))
   assert.match(h, /<body class="x">/)
-  assert.match(h, /<template id="livemark-before">\s*<div id="root"><button>Go<\/button><\/div>\s*<\/template>/)
-  assert.match(h, /<script type="application\/json" id="livemark-meta">\{"slug":"s"/)
+  assert.match(h, /<template id="pinpoint-before">\s*<div id="root"><button>Go<\/button><\/div>\s*<\/template>/)
+  assert.match(h, /<script type="application\/json" id="pinpoint-meta">\{"slug":"s"/)
   assert.ok(!h.includes('>old<'))
-  assert.match(h, /window\.livemarkView = /)
+  assert.match(h, /window\.pinpointView = /)
 })
 
 test('a proposal made from a proposal starts from its After and does not nest', () => {
   const first = proposalHtml(PAGE, { slug: 's', title: 'T' }).replace('<button>Go</button>\n' + AFTER_END, '<button>Went</button>\n' + AFTER_END)
-  const after = first.replace(/(livemark:after \(edit the change here\) -->\s*<div id="root">)<button>Go<\/button>/, '$1<button>Went</button>')
+  const after = first.replace(/(pinpoint:after \(edit the change here\) -->\s*<div id="root">)<button>Go<\/button>/, '$1<button>Went</button>')
   const again = proposalHtml(after, { slug: 't', title: 'U' })
-  assert.equal(again.match(/<script data-livemark-proposal>/g).length, 1)
-  assert.equal(again.match(/id="livemark-meta"/g).length, 1)
-  assert.equal(again.match(/<template id="livemark-before">/g).length, 1)
-  assert.match(again, /<template id="livemark-before">\s*<div id="root"><button>Went<\/button>/)
+  assert.equal(again.match(/<script data-pinpoint-proposal>/g).length, 1)
+  assert.equal(again.match(/id="pinpoint-meta"/g).length, 1)
+  assert.equal(again.match(/<template id="pinpoint-before">/g).length, 1)
+  assert.match(again, /<template id="pinpoint-before">\s*<div id="root"><button>Went<\/button>/)
 })
 
 test('meta JSON cannot close its script tag', () => {
@@ -39,7 +39,7 @@ test('meta JSON cannot close its script tag', () => {
   assert.ok(!/<\/script><b>x/.test(h))
 })
 
-test('propose writes <slug>.html flat in .livemark and a pending item; refuses to overwrite', async () => {
+test('propose writes <slug>.html flat in .pinpoint and a pending item; refuses to overwrite', async () => {
   const p = paths(tmp())
   mkdirSync(p.snaps, { recursive: true })
   writeFileSync(join(p.snaps, 'pin-n1.html'), PAGE)
@@ -82,22 +82,22 @@ async function serve() {
   writeFileSync(join(p.app, 'assets', 'a.js'), 'x')
   const server = await startServer(p, { name: 'demo', source: 'build' }, { port: 0 })
   const base = `http://127.0.0.1:${server.address().port}`
-  const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__livemark/')).text())[1]
-  const post = (path, body, headers = { 'x-livemark': token, origin: base }) =>
-    fetch(base + '/__livemark/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
+  const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
+  const post = (path, body, headers = { 'x-pinpoint': token, origin: base }) =>
+    fetch(base + '/__pinpoint/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
   return { p, server, base, token, post }
 }
 
-test('server: the app at / with an index fallback, the workspace at /__livemark/, nothing outside', async () => {
+test('server: the app at / with an index fallback, the workspace at /__pinpoint/, nothing outside', async () => {
   const { server, base } = await serve()
   try {
     assert.equal(await (await fetch(base + '/assets/a.js')).text(), 'x')
     assert.match(await (await fetch(base + '/settings/profile')).text(), /<title>app<\/title>/)
     assert.equal((await fetch(base + '/assets/missing.js')).status, 404)
     assert.notEqual(await (await fetch(base + '/..%2f..%2fconfig.json')).text(), '{}')
-    const ws = await (await fetch(base + '/__livemark/')).text()
+    const ws = await (await fetch(base + '/__pinpoint/')).text()
     assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build"\}/)
-    assert.match(await (await fetch(base + '/__livemark/capture.js')).text(), /async function livemarkCapture\(win\)/)
+    assert.match(await (await fetch(base + '/__pinpoint/capture.js')).text(), /async function pinpointCapture\(win\)/)
   } finally {
     server.close()
   }
@@ -109,7 +109,7 @@ test('server: a frame never gets the workspace, and gets a waiting page (not a r
   const base = `http://127.0.0.1:${server.address().port}`
   const frame = { headers: { 'sec-fetch-dest': 'iframe' }, redirect: 'manual' }
   try {
-    const ws = await (await fetch(base + '/__livemark/', frame)).text()
+    const ws = await (await fetch(base + '/__pinpoint/', frame)).text()
     assert.ok(!ws.includes('__LM'))
     assert.match(ws, /open it in its own tab/)
     const r = await fetch(base + '/', frame)
@@ -146,7 +146,7 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
     assert.equal(r.headers.get('x-frame-options'), null)
     assert.ok(!/frame-ancestors/.test(r.headers.get('content-security-policy')))
     assert.equal(await (await fetch(base + '/api/x', { method: 'POST', body: 'hi' })).text(), `POST /api/x ${new URL(devUrl).host} hi`)
-    assert.equal((await (await fetch(base + '/__livemark/api/state')).json()).mode, 'dev')
+    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).mode, 'dev')
     // the hot-reload socket goes through byte for byte
     const { connect } = await import('node:net')
     const echoed = await new Promise((resolve, reject) => {
@@ -160,13 +160,13 @@ test('dev mode: the app comes from the dev server (writes and hot-reload sockets
       s.on('error', reject)
     })
     assert.match(echoed, /101 Switching Protocols[\s\S]*ping/)
-    // the workspace's switch: Build serves .livemark/app/, Live the dev server again
-    const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__livemark/')).text())[1]
-    const mode = (m, t = token) => fetch(base + '/__livemark/api/mode', { method: 'POST', headers: { 'x-livemark': t, origin: base }, body: JSON.stringify({ mode: m }) })
+    // the workspace's switch: Build serves .pinpoint/app/, Live the dev server again
+    const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
+    const mode = (m, t = token) => fetch(base + '/__pinpoint/api/mode', { method: 'POST', headers: { 'x-pinpoint': t, origin: base }, body: JSON.stringify({ mode: m }) })
     assert.equal((await mode('build', 'nope')).status, 403)
     assert.equal((await mode('nonsense')).status, 400)
     assert.equal((await mode('build')).status, 200)
-    assert.equal((await (await fetch(base + '/__livemark/api/state')).json()).mode, 'build')
+    assert.equal((await (await fetch(base + '/__pinpoint/api/state')).json()).mode, 'build')
     assert.notEqual(await (await fetch(base + '/src/main.tsx')).text(), `GET /src/main.tsx ${new URL(devUrl).host} `)
     assert.equal((await mode('dev')).status, 200)
     assert.match(await (await fetch(base + '/src/main.tsx')).text(), /^GET \/src\/main\.tsx/)
@@ -201,13 +201,13 @@ test('build lands whole: built beside app/, swapped in, then built.json', async 
 test('server: writes need the token and the same origin; a pin saves its page; send marks the queue sent', async () => {
   const { p, server, base, token, post } = await serve()
   try {
-    assert.equal((await post('notes', { note: 'x' }, { 'x-livemark': 'nope', origin: base })).status, 403)
-    assert.equal((await post('notes', { note: 'x' }, { 'x-livemark': token, origin: 'http://evil.test' })).status, 403)
+    assert.equal((await post('notes', { note: 'x' }, { 'x-pinpoint': 'nope', origin: base })).status, 403)
+    assert.equal((await post('notes', { note: 'x' }, { 'x-pinpoint': token, origin: 'http://evil.test' })).status, 403)
     const r = await post('notes', { kind: 'pin', note: 'smaller', tag: 'button', capture: '<!doctype html><html><body>page</body></html>', junk: 1 })
     const note = await r.json()
     assert.equal(note.status, 'queued')
     assert.equal(note.junk, undefined)
-    assert.equal(note.snapshot, `.livemark/snaps/pin-${note.id}.html`)
+    assert.equal(note.snapshot, `.pinpoint/snaps/pin-${note.id}.html`)
     assert.match(readFileSync(join(p.snaps, `pin-${note.id}.html`), 'utf8'), /page/)
     // one queued answer per preview
     await post('notes', { kind: 'action', action: 'approve', slug: 'a' })
@@ -219,12 +219,12 @@ test('server: writes need the token and the same origin; a pin saves its page; s
     assert.equal(area.elements.length, 12)
     assert.deepEqual(Object.keys(area.elements[0]), ['selector', 'tag', 'text'])
     assert.equal(area.elements[0].text.length, 80)
-    await fetch(`${base}/__livemark/api/notes/${area.id}`, { method: 'DELETE', headers: { 'x-livemark': token, origin: base } })
+    await fetch(`${base}/__pinpoint/api/notes/${area.id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })
     const sent = await (await post('send', {})).json()
     assert.equal(sent.sent, 2)
     assert.ok(readState(p).notes.every((n) => n.status === 'sent' && n.batch === sent.batch))
     // a sent note cannot be edited
-    assert.equal((await fetch(`${base}/__livemark/api/notes/${note.id}`, { method: 'DELETE', headers: { 'x-livemark': token, origin: base } })).status, 404)
+    assert.equal((await fetch(`${base}/__pinpoint/api/notes/${note.id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })).status, 404)
   } finally {
     server.close()
   }
@@ -236,7 +236,7 @@ test('server: screenshots become files and the note carries only their paths', a
     const png = 'data:image/png;base64,' + Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
     const note = await (await post('shots', { note: 'fix this', where: 'Settings', images: [{ name: '../Evil shot', dataUrl: png }, { dataUrl: 'data:text/html;base64,AAAA' }] })).json()
     assert.equal(note.images.length, 1)
-    assert.match(note.images[0], /^\.livemark\/shots\/s\d+[0-9a-f]{4}-1-evil-shot\.png$/)
+    assert.match(note.images[0], /^\.pinpoint\/shots\/s\d+[0-9a-f]{4}-1-evil-shot\.png$/)
     assert.ok(!JSON.stringify(readState(p)).includes('base64'))
     assert.deepEqual(readFileSync(join(p.root, note.images[0])).subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'))
   } finally {
@@ -266,7 +266,7 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   mkdirSync(p.dir, { recursive: true })
   writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
   writeState(p, { items: [], messages: [], notes: [
-    { id: 'n1', status: 'sent', kind: 'pin', route: '#/s', tag: 'button', text: 'Save', note: 'make it blue', selector: 'main > button', snapshot: '.livemark/snaps/pin-n1.html' },
+    { id: 'n1', status: 'sent', kind: 'pin', route: '#/s', tag: 'button', text: 'Save', note: 'make it blue', selector: 'main > button', snapshot: '.pinpoint/snaps/pin-n1.html' },
     { id: 'n2', status: 'queued', kind: 'pin', note: 'not yet' },
     { id: 'n3', status: 'sent', kind: 'area', route: '#/p', tag: 'ul', note: 'tighter', rect: { x: 0, y: 0, w: 300, h: 120 }, viewport: { w: 1280, h: 800 }, elements: [{ selector: 'ul > li:nth-child(1)', tag: 'li', text: 'One' }, { selector: 'ul > li:nth-child(2)', tag: 'li', text: 'Two' }] },
   ] })
@@ -274,7 +274,7 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   const out = run('wait', '--timeout', '0')
   assert.match(out, /\[1\] PIN · #\/s · <button> "Save"/)
   assert.match(out, /note: make it blue/)
-  assert.match(out, /page as it was: \.livemark\/snaps\/pin-n1\.html/)
+  assert.match(out, /page as it was: \.pinpoint\/snaps\/pin-n1\.html/)
   assert.ok(!out.includes('not yet'))
   assert.match(out, /AREA · #\/p · 2 element\(s\) in <ul>/)
   assert.match(out, /box: 0,0 300x120 in 1280x800/)

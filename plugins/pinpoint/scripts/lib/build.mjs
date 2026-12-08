@@ -1,4 +1,4 @@
-// Builds the app into .livemark/app/. The Livemark server serves it at / on the same origin as the workspace, so the
+// Builds the app into .pinpoint/app/. The Pinpoint server serves it at / on the same origin as the workspace, so the
 // build runs as it is: nothing is injected. Only a CSP <meta> is dropped (it could forbid the workspace's frame).
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +20,7 @@ export function runBuild(p, cfg, { quiet = false } = {}) {
   rmSync(out, { recursive: true, force: true })
 
   if (b.copy) {
-    cpSync(cwd, out, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|\.livemark)([\\/]|$)/.test(src) })
+    cpSync(cwd, out, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|\.pinpoint)([\\/]|$)/.test(src) })
   } else {
     const env = { ...process.env }
     for (const [k, v] of Object.entries(b.env || {})) env[k] = fill(v, out)

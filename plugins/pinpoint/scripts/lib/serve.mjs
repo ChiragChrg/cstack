@@ -1,8 +1,8 @@
-// The Livemark server, one per repo on its own port:
-//   /                      the app (.livemark/app/, the build), with an index.html fallback so path routers work
-//   /__livemark/           the workspace: the app in a frame + Point mode + notes, previews and archive in one view
-//   /__livemark/api/...    state, live events, notes (pins with the page as it was), screenshots, send
-//   /__livemark/p/<f>      a proposal (.livemark/<slug>.html); /__livemark/snaps/<f> a captured page
+// The Pinpoint server, one per repo on its own port:
+//   /                      the app (.pinpoint/app/, the build), with an index.html fallback so path routers work
+//   /__pinpoint/           the workspace: the app in a frame + Point mode + notes, previews and archive in one view
+//   /__pinpoint/api/...    state, live events, notes (pins with the page as it was), screenshots, send
+//   /__pinpoint/p/<f>      a proposal (.pinpoint/<slug>.html); /__pinpoint/snaps/<f> a captured page
 // The app and the workspace share one origin, so the workspace reaches into the app's frame directly: nothing is
 // injected into the app. Writes need the per-run token the workspace page carries and a same-origin request.
 import { createHash, randomBytes } from 'node:crypto'
@@ -28,14 +28,14 @@ export function servePort(cfg) {
 export function serveOrigin(cfg) {
   return `http://127.0.0.1:${servePort(cfg)}`
 }
-/** What /__livemark/id answers: which repo this server is for, without telling a web page the path. */
+/** What /__pinpoint/id answers: which repo this server is for, without telling a web page the path. */
 export function serverId(root) {
-  return 'livemark ' + createHash('sha1').update(normalize(root).toLowerCase()).digest('hex').slice(0, 12)
+  return 'pinpoint ' + createHash('sha1').update(normalize(root).toLowerCase()).digest('hex').slice(0, 12)
 }
 /** 'mine' = serving this repo; 'other' = the port is taken by something else; false = free. */
 export async function isServing(cfg, root) {
   try {
-    const r = await fetch(serveOrigin(cfg) + '/__livemark/id', { signal: AbortSignal.timeout(800) })
+    const r = await fetch(serveOrigin(cfg) + '/__pinpoint/id', { signal: AbortSignal.timeout(800) })
     if (!r.ok) return 'other'
     return !root || (await r.text()) === serverId(root) ? 'mine' : 'other'
   } catch {
@@ -57,7 +57,7 @@ const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, 
 /** What a frame gets instead of the app (no build yet) or the workspace (never nested). */
 function waiting(res, text, retry = false) {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-  res.end('<!doctype html><meta charset="utf-8"><title>Livemark</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f1117;color:#aab0c2;font:14px system-ui,sans-serif">' +
+  res.end('<!doctype html><meta charset="utf-8"><title>Pinpoint</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f1117;color:#aab0c2;font:14px system-ui,sans-serif">' +
     '<p>' + text.replace(/[<&]/g, '') + '</p>' + (retry ? '<script>setTimeout(() => location.reload(), 2000)</script>' : '') + '</body>')
 }
 
@@ -100,7 +100,7 @@ function pick(body) {
   return o
 }
 
-/** Which app / serves: the running dev server (proxied, live reload) or the build in .livemark/app/. */
+/** Which app / serves: the running dev server (proxied, live reload) or the build in .pinpoint/app/. */
 export function appMode(cfg, wanted) {
   // the dev server whenever one is set up (live), unless the person asked for the build or uses snapshots
   const mode = wanted || (cfg.dev?.url && (cfg.source === 'dev' || cfg.source === 'build') ? 'dev' : 'build')
@@ -147,7 +147,7 @@ export const devUp = (cfg) => fetch(cfg.dev.url, { signal: AbortSignal.timeout(1
 
 export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, startDev = true } = {}) {
   let mode = appMode(cfg, wanted)
-  // the dev server this server started (when none was running), stopped with it; its output goes to .livemark/dev.log
+  // the dev server this server started (when none was running), stopped with it; its output goes to .pinpoint/dev.log
   let devChild = null
   async function ensureDev() {
     if (!startDev || devChild || !cfg.dev?.cmd || (await devUp(cfg))) return
@@ -184,23 +184,23 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
   })
 
   const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
-    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
+    .replace('/*PINPOINT_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
 
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://x')
       const path = decodeURIComponent(url.pathname)
       const write = req.method !== 'GET' && req.method !== 'HEAD'
-      if (path === '/__livemark' ) { res.writeHead(302, { Location: '/__livemark/' }); return res.end() }
+      if (path === '/__pinpoint' ) { res.writeHead(302, { Location: '/__pinpoint/' }); return res.end() }
       // the workspace is never shown inside a frame (it would show itself, with the app inside, again)
       const framed = /^i?frame$/.test(String(req.headers['sec-fetch-dest'] || ''))
-      if (framed && (path === '/__livemark/' || path === '/__livemark/index.html')) return waiting(res, 'This is the Livemark workspace: open it in its own tab.')
-      if (path.startsWith('/__livemark/')) {
+      if (framed && (path === '/__pinpoint/' || path === '/__pinpoint/index.html')) return waiting(res, 'This is the Pinpoint workspace: open it in its own tab.')
+      if (path.startsWith('/__pinpoint/')) {
         if (write) {
           const o = req.headers.origin
-          if ((o && !origins().includes(o)) || req.headers['x-livemark'] !== token) return json(res, 403, { error: 'not from the workspace' })
+          if ((o && !origins().includes(o)) || req.headers['x-pinpoint'] !== token) return json(res, 403, { error: 'not from the workspace' })
         }
-        return await api(path.slice('/__livemark'.length), req, res)
+        return await api(path.slice('/__pinpoint'.length), req, res)
       }
       // the app: the dev server, passed through as it is (its own API calls included)
       if (mode === 'dev') {
@@ -213,7 +213,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       // the app: the build
       if (!existsSync(join(p.app, 'index.html'))) {
         if (framed) return waiting(res, 'No build of the app yet. This reloads when it lands.', true)
-        res.writeHead(302, { Location: '/__livemark/' }); return res.end()
+        res.writeHead(302, { Location: '/__pinpoint/' }); return res.end()
       }
       let f = inside(p.app, path)
       if (f && existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html')
@@ -258,7 +258,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
         snapshot = `pin-${id}.html`
         writeFileSync(join(p.snaps, snapshot), body.capture)
       }
-      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.livemark/snaps/${snapshot}` } : {}) }
+      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}) }
       updateState(p, (s) => {
         // one queued answer per preview: a changed mind replaces it
         if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
@@ -288,7 +288,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
         if (!mm) continue
         const name = `${id}-${i + 1}-${safeName(img.name) || 'shot'}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`
         writeFileSync(join(ensureDir(p.shots), name), Buffer.from(mm[2], 'base64'))
-        images.push(`.livemark/shots/${name}`)
+        images.push(`.pinpoint/shots/${name}`)
       }
       const note = { id, status: 'queued', created: new Date().toISOString(), kind: 'shot', note: String(body.note || '').slice(0, 4000), where: String(body.where || '').slice(0, 200), images }
       updateState(p, (s) => { s.notes.push(note) })
@@ -318,7 +318,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
 
   // the dev server's hot reload connects back to this origin
   server.on('upgrade', (req, socket, head) => {
-    if (mode !== 'dev' || String(req.url).startsWith('/__livemark')) return socket.destroy()
+    if (mode !== 'dev' || String(req.url).startsWith('/__pinpoint')) return socket.destroy()
     proxyUpgrade(req, socket, head, cfg.dev.url)
   })
 

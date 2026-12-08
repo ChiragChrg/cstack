@@ -1,32 +1,32 @@
 #!/usr/bin/env node
-// Livemark CLI: the scripted parts of the /livemark skill. Zero dependencies, Node 22+.
-// Run from anywhere inside the app's repo; everything is written to <repo>/.livemark/ (kept out of git).
+// Pinpoint CLI: the scripted parts of the /pinpoint skill. Zero dependencies, Node 22+.
+// Run from anywhere inside the app's repo; everything is written to <repo>/.pinpoint/ (kept out of git).
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { addMessage, ensureDir, ensureIgnored, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
+import { addMessage, ensureDir, ensureIgnored, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
 import { detect } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
 import { appMode, devUp, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-const USAGE = `livemark <command> [options]   (run inside the app's repo; --repo <dir> to point elsewhere)
+const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo <dir> to point elsewhere)
 
-  init [--force]                     detect the app, write .livemark/config.json, add .livemark/ to .gitignore
-  build                              build the app into .livemark/app/ (the interactive preview)
+  init [--force]                     detect the app, write .pinpoint/config.json, add .pinpoint/ to .gitignore
+  build                              build the app into .pinpoint/app/ (the interactive preview)
   open [--dev|--build] [--no-browser]
                                      start the workspace (app + notes in one page) and open it; keeps running
-                                     (--dev: the dev server, live, started if it is not running; --build: .livemark/app/;
+                                     (--dev: the dev server, live, started if it is not running; --build: .pinpoint/app/;
                                       default: the dev server when config.dev is set; switch in the workspace header)
   wait [--timeout <s>]               block until the person presses "Send to Claude"; print the notes, mark them delivered
   reply <text>                       show a message in the workspace's conversation
   snapshot <#route|url|current> [--live] [--out f]
-                                     save one page as a self-contained HTML file in .livemark/snaps/
+                                     save one page as a self-contained HTML file in .pinpoint/snaps/
                                      (--live: the running app / a window on config.snapshot.cdpPort; current = as it is)
   propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r] [--force]
-                                     make .livemark/<slug>.html: the page as it is (Before) + an editable copy (After)
+                                     make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After)
   slug <title>                       print the free slug for a title
   state list [--all]                 pending previews (all with --all)
   state set <slug> <status>          pending | approved | implemented | discarded (non-pending = archived)
@@ -85,7 +85,9 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2)
   const { pos, opt } = args(rest)
   if (!cmd || cmd === 'help' || opt.help) return console.log(USAGE)
-  const p = paths(repoRoot(opt.repo || process.cwd()))
+  const root = repoRoot(opt.repo || process.cwd())
+  if (moveLegacyDir(root)) console.error('moved .livemark/ to .pinpoint/ (Livemark is now Pinpoint)')
+  const p = paths(root)
   const rel = (f) => relative(p.root, f).replace(/\\/g, '/')
 
   switch (cmd) {
@@ -120,19 +122,19 @@ async function main() {
     case 'open':
     case 'serve': {
       const cfg = need(p)
-      const url = serveOrigin(cfg) + '/__livemark/'
+      const url = serveOrigin(cfg) + '/__pinpoint/'
       const st = await isServing(cfg, p.root)
-      if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .livemark/config.json`)
+      if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .pinpoint/config.json`)
       if (st === 'mine') {
         if (!opt['no-browser']) openBrowser(url)
         return console.log(`already open: ${url}${opt.dev || opt.build ? '  (switch between Live and Build in the workspace header)' : ''}`)
       }
       const mode = appMode(cfg, opt.dev ? 'dev' : opt.build ? 'build' : undefined)
       await startServer(p, cfg, { mode })
-      console.log(`Livemark workspace: ${url}  (app: ${mode === 'dev' ? `the dev server at ${cfg.dev.url}, live` : 'the build'})`)
+      console.log(`Pinpoint workspace: ${url}  (app: ${mode === 'dev' ? `the dev server at ${cfg.dev.url}, live` : 'the build'})`)
       if (mode === 'dev') {
-        if (!(await devUp(cfg))) console.log(`the dev server was not running: started "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (output: .livemark/dev.log); the workspace shows it once it is up`)
-      } else if (!existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "livemark build" (the workspace reloads when it lands)')
+        if (!(await devUp(cfg))) console.log(`the dev server was not running: started "${cfg.dev.cmd || 'npm run dev'}" in ${cfg.dev.cwd || '.'} (output: .pinpoint/dev.log); the workspace shows it once it is up`)
+      } else if (!existsSync(join(p.app, 'index.html')) && cfg.build) console.log('no build yet: run "pinpoint build" (the workspace reloads when it lands)')
       if (!opt['no-browser']) openBrowser(url)
       return // keeps running
     }
@@ -177,7 +179,7 @@ async function main() {
     case 'propose': {
       const { propose } = await import('./lib/propose.mjs')
       const r = await propose(p, readConfig(p) || {}, opt)
-      console.log(`preview: ${rel(r.file)}  (slug ${r.slug}; edit between the livemark:after markers; it opens as a tab in the workspace)`)
+      console.log(`preview: ${rel(r.file)}  (slug ${r.slug}; edit between the pinpoint:after markers; it opens as a tab in the workspace)`)
       return
     }
 
@@ -213,11 +215,11 @@ async function main() {
 
 function need(p) {
   const cfg = readConfig(p)
-  if (!cfg) throw new Error('no .livemark/config.json here: run "livemark init" first')
+  if (!cfg) throw new Error('no .pinpoint/config.json here: run "pinpoint init" first')
   return cfg
 }
 
 main().catch((e) => {
-  console.error('livemark: ' + (e?.message || e))
+  console.error('pinpoint: ' + (e?.message || e))
   process.exitCode = 1
 })

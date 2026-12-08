@@ -1,9 +1,9 @@
-/* livemark capture: a window's page as it looks right now, as one self-contained HTML string: styles inlined (fonts and
+/* pinpoint capture: a window's page as it looks right now, as one self-contained HTML string: styles inlined (fonts and
    images in them as data URLs), images and canvases as data URLs, form values kept, no scripts.
-   livemarkCapture(win) works on any same-origin window: the workspace calls it on the app's frame at pin time, and
-   `livemark snapshot` evaluates it in a page over the Chrome DevTools protocol. Uses tag names, not instanceof,
+   pinpointCapture(win) works on any same-origin window: the workspace calls it on the app's frame at pin time, and
+   `pinpoint snapshot` evaluates it in a page over the Chrome DevTools protocol. Uses tag names, not instanceof,
    because objects from another frame fail instanceof. */
-async function livemarkCapture(win) {
+async function pinpointCapture(win) {
   const doc = win.document
   const MAX_ASSET = 3 * 1024 * 1024
   const cache = new Map()
@@ -35,7 +35,7 @@ async function livemarkCapture(win) {
   const cssParts = []
   for (const sheet of [...doc.styleSheets, ...(doc.adoptedStyleSheets || [])]) {
     const owner = sheet.ownerNode
-    if (owner && owner.closest && owner.closest('[data-livemark-ui]')) continue
+    if (owner && owner.closest && owner.closest('[data-pinpoint-ui]')) continue
     let text = ''
     try { text = [...sheet.cssRules].map((r) => r.cssText).join('\n') } catch {
       if (sheet.href) { try { text = await (await win.fetch(sheet.href)).text() } catch {} }
@@ -64,21 +64,21 @@ async function livemarkCapture(win) {
       const src = el.currentSrc || el.src
       if (src) jobs.push(toDataUrl(src).then((d) => { c.setAttribute('src', d); c.removeAttribute('srcset'); c.removeAttribute('loading') }))
     } else if (tag === 'DETAILS' && el.open) c.setAttribute('open', '')
-    if (el.scrollTop > 0) c.setAttribute('data-livemark-scroll-top', String(el.scrollTop))
+    if (el.scrollTop > 0) c.setAttribute('data-pinpoint-scroll-top', String(el.scrollTop))
     const inline = c.getAttribute && c.getAttribute('style')
     if (inline && /url\(/.test(inline)) jobs.push(inlineCssUrls(inline, win.location.href).then((s) => c.setAttribute('style', s)))
   })
   await Promise.all(jobs)
-  // 3. drop what must not travel: scripts, stylesheet links (now inlined), Livemark's own UI
-  clone.querySelectorAll('script,noscript,link[rel~=stylesheet],link[rel=modulepreload],link[rel=preload],style,base,meta[http-equiv],[data-livemark-ui],iframe[src^="blob:"]').forEach((n) => n.remove())
+  // 3. drop what must not travel: scripts, stylesheet links (now inlined), Pinpoint's own UI
+  clone.querySelectorAll('script,noscript,link[rel~=stylesheet],link[rel=modulepreload],link[rel=preload],style,base,meta[http-equiv],[data-pinpoint-ui],iframe[src^="blob:"]').forEach((n) => n.remove())
   const head = clone.querySelector('head') || clone.insertBefore(doc.createElement('head'), clone.firstChild)
   const style = doc.createElement('style')
-  style.setAttribute('data-livemark-css', '')
+  style.setAttribute('data-pinpoint-css', '')
   style.textContent = cssParts.join('\n')
   head.appendChild(style)
   if (!head.querySelector('meta[charset]')) head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8">')
   const route = (win.location.hash || win.location.pathname || '/').replace(/"/g, '&quot;')
-  head.insertAdjacentHTML('beforeend', `<meta name="livemark-captured" content="${new Date().toISOString()}"><meta name="livemark-route" content="${route}"><meta name="livemark-viewport" content="${win.innerWidth}x${win.innerHeight}">`)
+  head.insertAdjacentHTML('beforeend', `<meta name="pinpoint-captured" content="${new Date().toISOString()}"><meta name="pinpoint-route" content="${route}"><meta name="pinpoint-viewport" content="${win.innerWidth}x${win.innerHeight}">`)
   return '<!doctype html>\n' + clone.outerHTML
 }
-if (typeof window !== 'undefined') window.livemarkCapture = livemarkCapture
+if (typeof window !== 'undefined') window.pinpointCapture = pinpointCapture

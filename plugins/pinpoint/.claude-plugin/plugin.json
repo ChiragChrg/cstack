@@ -1,0 +1,17 @@
+{
+  "name": "pinpoint",
+  "displayName": "Pinpoint",
+  "version": "0.3.0",
+  "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement.",
+  "author": {
+    "name": "ChiragChrg"
+  },
+  "license": "MIT",
+  "keywords": [
+    "ui",
+    "review",
+    "annotate",
+    "preview",
+    "frontend"
+  ]
+}

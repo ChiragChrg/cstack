@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Livemark</title>
+<title>Pinpoint</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M10 9v14h12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='11' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -193,10 +193,10 @@
 </head>
 <body>
 <header>
-  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Livemark"><title id="logo-title">Livemark</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
-  <span class="brand">Livemark</span>
+  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
+  <span class="brand">Pinpoint</span>
   <div class="seg mode-seg" id="mode-seg" hidden role="group" aria-label="Where the app comes from">
-    <button type="button" data-m="dev" aria-pressed="false" title="Your running dev server: changes show as soon as they are saved"><span class="dot"></span>Live</button><button type="button" data-m="build" aria-pressed="false" title="The static build in .livemark/app/">Build</button>
+    <button type="button" data-m="dev" aria-pressed="false" title="Your running dev server: changes show as soon as they are saved"><span class="dot"></span>Live</button><button type="button" data-m="build" aria-pressed="false" title="The static build in .pinpoint/app/">Build</button>
   </div>
   <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
@@ -248,14 +248,14 @@
   </aside>
 </div>
 
-<script src="/__livemark/capture.js"></script>
+<script src="/__pinpoint/capture.js"></script>
 <script>
-/*LIVEMARK_BOOT*/
+/*PINPOINT_BOOT*/
 (() => {
   // never inside a frame (the workspace inside its own app frame shows itself again, and again)
   let framed = true
   try { framed = window.top !== window } catch {}
-  if (framed) { document.body.innerHTML = '<p style="margin:auto;color:var(--ink-3)">This is the Livemark workspace: open it in its own tab.</p>'; return }
+  if (framed) { document.body.innerHTML = '<p style="margin:auto;color:var(--ink-3)">This is the Pinpoint workspace: open it in its own tab.</p>'; return }
   const LM = window.__LM || {}
   const $ = (s, r = document) => r.querySelector(s)
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -268,7 +268,7 @@
     return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' })
   }
   const api = async (path, opts = {}) => {
-    const r = await fetch('/__livemark/api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-livemark': LM.token, ...(opts.headers || {}) } })
+    const r = await fetch('/__pinpoint/api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-pinpoint': LM.token, ...(opts.headers || {}) } })
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText)
     return r.json()
   }
@@ -286,7 +286,7 @@
   let pointing = false, altDown = false
 
   const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2200) }
-  if (LM.app) { document.title = 'Livemark · ' + LM.app; $('#logo-title').textContent = 'Livemark · ' + LM.app }
+  if (LM.app) { document.title = 'Pinpoint · ' + LM.app; $('#logo-title').textContent = 'Pinpoint · ' + LM.app }
 
   // ---------- what the stage shows ----------
   const pending = () => S.items.filter((x) => x.status === 'pending')
@@ -295,10 +295,10 @@
     if (id === 'app') {
       if (S.hasBuild) return '/'
       const snaps = S.snaps || []
-      return snaps.length ? '/__livemark/snaps/' + encodeURIComponent(snaps[0]) : null
+      return snaps.length ? '/__pinpoint/snaps/' + encodeURIComponent(snaps[0]) : null
     }
     const it = S.items.find((x) => x.slug === id)
-    return it ? '/__livemark/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
+    return it ? '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
   }
   function show(id) {
     if (id !== 'app' && !S.items.some((x) => x.slug === id && x.status === 'pending')) id = 'app'
@@ -338,14 +338,14 @@
     const v = b.dataset.v
     if (v === 'slide' || v === 'split') return setCompare(v)
     setCompare(null)
-    frame.contentWindow?.livemarkView?.(v)
+    frame.contentWindow?.pinpointView?.(v)
   }
   const changesOn = () => $('#changes').getAttribute('aria-pressed') === 'true'
   $('#changes').onclick = () => {
     const on = !changesOn()
     $('#changes').setAttribute('aria-pressed', String(on))
-    frame.contentWindow?.livemarkChanges?.(on)
-    if (compare) frameB.contentWindow?.livemarkChanges?.(on)
+    frame.contentWindow?.pinpointChanges?.(on)
+    if (compare) frameB.contentWindow?.pinpointChanges?.(on)
   }
 
   // ---------- compare: a second frame holds the Before; the main frame shows the After ----------
@@ -362,16 +362,16 @@
     $('#point').title = m ? 'Switch to Before or After to point' : 'Click an element to add a note'
     if (!m) { frameB.removeAttribute('src'); return }
     stage.style.setProperty('--x', '50%')
-    frame.contentWindow?.livemarkView?.('after')
+    frame.contentWindow?.pinpointView?.('after')
     const src = srcFor(current)
     if (src && frameB.getAttribute('src') !== src) frameB.src = src
     else beforeReady()
   }
   function beforeReady() {
     const w = frameB.contentWindow
-    if (!compare || !w?.livemarkView) return
-    w.livemarkView('before')
-    w.livemarkChanges?.(changesOn())
+    if (!compare || !w?.pinpointView) return
+    w.pinpointView('before')
+    w.pinpointChanges?.(changesOn())
     syncScroll(frame, frameB); syncScroll(frameB, frame)
   }
   frameB.addEventListener('load', beforeReady)
@@ -474,7 +474,7 @@
   function inBox(d, b) {
     const inside = []
     for (const el of d.body.querySelectorAll('*')) {
-      if (el.closest('[data-livemark-ui]')) continue
+      if (el.closest('[data-pinpoint-ui]')) continue
       const r = el.getBoundingClientRect()
       if (r.width < 2 || r.height < 2) continue
       if (r.left >= b.x - 2 && r.top >= b.y - 2 && r.right <= b.x + b.w + 2 && r.bottom <= b.y + b.h + 2) inside.push(el)
@@ -524,10 +524,10 @@
     const add = $('#pop-add')
     add.disabled = true; add.textContent = 'Saving…'
     const marked = area ? area.elements : [el]
-    for (const m of marked) m.setAttribute('data-livemark-pinned', '')
+    for (const m of marked) m.setAttribute('data-pinpoint-pinned', '')
     try {
-      body.capture = await window.livemarkCapture(w)
-    } catch (err) { console.warn('livemark: could not capture the page', err) } finally { for (const m of marked) m.removeAttribute('data-livemark-pinned') }
+      body.capture = await window.pinpointCapture(w)
+    } catch (err) { console.warn('pinpoint: could not capture the page', err) } finally { for (const m of marked) m.removeAttribute('data-pinpoint-pinned') }
     try {
       await api('notes', { method: 'POST', body: JSON.stringify(body) })
       toast('Note added')
@@ -539,8 +539,8 @@
   function wire() {
     let w, d
     try { w = frame.contentWindow; d = frame.contentDocument } catch { return }
-    if (!d || d.__livemark) return
-    d.__livemark = true
+    if (!d || d.__pinpoint) return
+    d.__pinpoint = true
     // a click picks one element; a drag draws a box around an area
     let drag = null
     const swallow = (e) => {
@@ -680,7 +680,7 @@
       for (const it of archive.sort((a, b) => String(b.archived || b.updated).localeCompare(String(a.archived || a.updated)))) {
         const a = document.createElement('a')
         a.className = 'row'; a.target = '_blank'; a.rel = 'noopener'
-        a.href = '/__livemark/p/' + encodeURIComponent(it.file || it.slug + '.html')
+        a.href = '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html')
         a.title = it.status[0].toUpperCase() + it.status.slice(1)
         a.innerHTML = `<i class="st ${esc(it.status)}"></i><span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
         $('.t', a).textContent = it.title || it.slug
@@ -695,7 +695,7 @@
     const d = document.createElement('div'); d.className = 'pcard'
     // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
     const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
-    d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
+    d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
       <div class="in"><h3></h3><ul></ul>
       <textarea hidden placeholder="What should change?"></textarea>
       <div class="acts"></div></div>`
@@ -808,7 +808,7 @@
     const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea,input'))
     if (force || !busy) drawPanel()
   }
-  const es = new EventSource('/__livemark/api/events')
+  const es = new EventSource('/__pinpoint/api/events')
   es.addEventListener('change', (e) => {
     const files = JSON.parse(e.data).files || []
     refresh()

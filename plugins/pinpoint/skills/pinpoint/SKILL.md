@@ -1,20 +1,20 @@
 ---
-name: livemark
-description: Annotate the running app in the browser and turn each note into an HTML preview of the change, implemented only when the person approves it. Use for /livemark, "let me point at the UI", "annotate the app", "mark up the live app", or when someone wants to show (not describe) what to change in a web or desktop-webview UI.
+name: pinpoint
+description: Annotate the running app in the browser and turn each note into an HTML preview of the change, implemented only when the person approves it. Use for /pinpoint, "let me point at the UI", "annotate the app", "mark up the live app", or when someone wants to show (not describe) what to change in a web or desktop-webview UI.
 ---
 
-# Livemark
+# Pinpoint
 
-The person opens their app in the Livemark workspace (one browser page: the app, preview tabs, a notes panel),
+The person opens their app in the Pinpoint workspace (one browser page: the app, preview tabs, a notes panel),
 points at the exact element and says what should change. You answer each note with an **HTML preview** of the
 change, never a source edit. They adjust it, then **Approve**, and only then do you change the real source.
 
-CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/livemark.mjs"`, run from inside the app's repo.
+CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/pinpoint.mjs"`, run from inside the app's repo.
 
 ## Hard rules
 - **No source edit before approval.** Previews are HTML files. The only source changes are approved ones, left
   **uncommitted** (never commit, push or stage).
-- Everything Livemark keeps is in `<repo>/.livemark/` (`init` adds it to the repo's `.gitignore`):
+- Everything Pinpoint keeps is in `<repo>/.pinpoint/` (`init` adds it to the repo's `.gitignore`):
   `config.json`, `state.json`, one `<slug>.html` per preview (flat), `app/` (the build), `snaps/` (pages captured
   when the person pins), `shots/` (uploaded screenshots). Never write into the app's source tree for a preview.
 - Long-running commands (`open`, `wait`) run as harness-tracked background jobs (`run_in_background`), never `&`
@@ -26,9 +26,9 @@ CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/livemark.
 1. `$LM init`. On the first run it detects the app and writes `config.json`. Show the config to the person (one
    short line per field) and let them correct it.
 2. Get the app in, by `config.source` (or what the person asks for):
-   - **dev** (interactive and live: the dev server, passed through Livemark, so saved changes show at once; the
+   - **dev** (interactive and live: the dev server, passed through Pinpoint, so saved changes show at once; the
      default whenever `config.dev` is set): just `$LM open` (step 3). It starts `config.dev.cmd` itself when
-     nothing answers at `config.dev.url` (output in `.livemark/dev.log`) and stops it when it closes. The person
+     nothing answers at `config.dev.url` (output in `.pinpoint/dev.log`) and stops it when it closes. The person
      switches between Live and Build in the workspace header.
    - **build** (interactive; the frontend without its backend, so mock data or empty states): `$LM build`.
    - **snapshot** (real data, not clickable): the app runs at `config.snapshot.url`, or a desktop web view is started
@@ -56,12 +56,12 @@ It carries the route, the element (`<tag> "text"`, `selector`, `html` excerpt, p
 page **exactly as the person saw it** (dialogs open, typed text kept). For each change (group notes that belong
 together):
 1. `$LM propose --title "<area>: <change>" --from <page as it was> --notes '<json array of the notes>'`. It prints
-   the slug and writes `.livemark/<slug>.html`: the page's body between `<!-- livemark:after … -->` and
-   `<!-- /livemark:after -->` (edit only there) and a Before copy in `<template id="livemark-before">` (never edit).
+   the slug and writes `.pinpoint/<slug>.html`: the page's body between `<!-- pinpoint:after … -->` and
+   `<!-- /pinpoint:after -->` (edit only there) and a Before copy in `<template id="pinpoint-before">` (never edit).
    Without a captured page, `--from "#/route"` snapshots the build.
 2. Make the change in the After part so it looks like the finished change: read the component's source first and use
    the app's own classes and tokens. New behaviour may use a few lines of inline script in the After part. Put
-   `data-livemark-changed` on every changed element (the workspace's **Changes** outlines them).
+   `data-pinpoint-changed` on every changed element (the workspace's **Changes** outlines them).
 3. The preview appears as a tab in the workspace by itself. Reply: "Preview ready: <title>. Approve, Modify or
    Discard it under Previews."
 - A note starting with `!` skips the preview: go straight to **Approve**.
@@ -70,7 +70,7 @@ together):
 ### AREA (a box dragged over part of the page)
 Like a PIN, for a region: `selector`/`tag` name the smallest element holding the box, `box:` is its position, and
 each `- <tag> "text"  selector` line is an element inside it (a dozen at most). The note is about all of them
-together (spacing, alignment, layout). Answer it as a PIN, marking every changed element `data-livemark-changed`.
+together (spacing, alignment, layout). Answer it as a PIN, marking every changed element `data-pinpoint-changed`.
 
 ### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>"
 A change to that preview. Edit the After part of the same `<slug>.html` (never a new file),
@@ -89,9 +89,9 @@ A change to that preview. Edit the After part of the same `<slug>.html` (never a
 `$LM state set <slug> discarded`. Keep the file (it is the record). One-line reply.
 
 ### SCREENSHOT
-The note lists `image: .livemark/shots/…` files and where in the app they are. Read the images, then the same loop
+The note lists `image: .pinpoint/shots/…` files and where in the app they are. Read the images, then the same loop
 as a pin, from a base page you write by hand: a self-contained page in the app's own styles reproducing the
-screenshot, saved in `.livemark/snaps/`, passed to `propose --from <that file>`.
+screenshot, saved in `.pinpoint/snaps/`, passed to `propose --from <that file>`.
 
 ## Commands
 `$LM help`: `init`, `build`, `open`, `wait`, `reply`, `snapshot`, `propose`, `slug`, `state list|set|note`, `where`.

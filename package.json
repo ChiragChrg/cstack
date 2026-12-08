@@ -1,7 +1,7 @@
 {
-  "name": "livemark-marketplace",
+  "name": "cstack",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test \"plugins/livemark/test/*.test.mjs\"" }
+  "scripts": { "test": "node --test \"plugins/*/test/*.test.mjs\"" }
 }

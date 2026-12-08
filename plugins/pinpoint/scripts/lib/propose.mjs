@@ -1,45 +1,45 @@
-// `livemark propose`: a captured page → .livemark/<slug>.html, the HTML preview of one change.
+// `pinpoint propose`: a captured page → .pinpoint/<slug>.html, the HTML preview of one change.
 // The page's body stays where it was (so the app's `body > #root` CSS still applies) between
-// <!-- livemark:after --> markers: that is what the agent edits. An untouched copy sits in
-// <template id="livemark-before">. In the workspace's frame the page answers livemarkView('before'|'after') and
-// livemarkChanges(on) (outlines [data-livemark-changed]); opened on its own it shows a small bar for the same.
+// <!-- pinpoint:after --> markers: that is what the agent edits. An untouched copy sits in
+// <template id="pinpoint-before">. In the workspace's frame the page answers pinpointView('before'|'after') and
+// pinpointChanges(on) (outlines [data-pinpoint-changed]); opened on its own it shows a small bar for the same.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { ensureDir, readState, takenSlugs, uniqueSlug, upsertItem, writeState } from './core.mjs'
 
-export const AFTER_START = '<!-- livemark:after (edit the change here) -->'
-export const AFTER_END = '<!-- /livemark:after -->'
+export const AFTER_START = '<!-- pinpoint:after (edit the change here) -->'
+export const AFTER_END = '<!-- /pinpoint:after -->'
 
-const SCRIPT = `<script data-livemark-proposal>(() => {
-  const meta = JSON.parse(document.getElementById('livemark-meta').textContent)
+const SCRIPT = `<script data-pinpoint-proposal>(() => {
+  const meta = JSON.parse(document.getElementById('pinpoint-meta').textContent)
   const body = document.body
-  const marks = () => { let s = null, e = null; for (const n of body.childNodes) if (n.nodeType === 8) { if (/^ livemark:after/.test(n.data)) s = n; else if (/^ \\/livemark:after/.test(n.data)) e = n } return [s, e] }
+  const marks = () => { let s = null, e = null; for (const n of body.childNodes) if (n.nodeType === 8) { if (/^ pinpoint:after/.test(n.data)) s = n; else if (/^ \\/pinpoint:after/.test(n.data)) e = n } return [s, e] }
   let afterFrag = null
   let bar = null
-  window.livemarkView = (which) => {
+  window.pinpointView = (which) => {
     const [s, e] = marks()
     if (!s || !e) return
     if (which === 'before' && !afterFrag) {
       const r = document.createRange(); r.setStartAfter(s); r.setEndBefore(e)
       afterFrag = r.extractContents()
-      s.after(document.getElementById('livemark-before').content.cloneNode(true))
+      s.after(document.getElementById('pinpoint-before').content.cloneNode(true))
     } else if (which === 'after' && afterFrag) {
       const r = document.createRange(); r.setStartAfter(s); r.setEndBefore(e); r.deleteContents()
       s.after(afterFrag); afterFrag = null
     }
     if (bar) for (const b of bar.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === which))
   }
-  window.livemarkChanges = (on) => document.documentElement.classList.toggle('livemark-show-changes', !!on)
+  window.pinpointChanges = (on) => document.documentElement.classList.toggle('pinpoint-show-changes', !!on)
   const style = document.createElement('style')
-  style.setAttribute('data-livemark-ui', '')
-  style.textContent = 'html.livemark-show-changes [data-livemark-changed]{outline:2px dashed #f59e0b !important;outline-offset:2px !important}'
+  style.setAttribute('data-pinpoint-ui', '')
+  style.textContent = 'html.pinpoint-show-changes [data-pinpoint-changed]{outline:2px dashed #f59e0b !important;outline-offset:2px !important}'
   document.head.append(style)
-  for (const el of document.querySelectorAll('[data-livemark-scroll-top]')) el.scrollTop = Number(el.getAttribute('data-livemark-scroll-top'))
+  for (const el of document.querySelectorAll('[data-pinpoint-scroll-top]')) el.scrollTop = Number(el.getAttribute('data-pinpoint-scroll-top'))
   let framed = true
   try { framed = window.top !== window } catch {}
   if (framed) return // the workspace drives it
   const host = document.createElement('div')
-  host.setAttribute('data-livemark-ui', '')
+  host.setAttribute('data-pinpoint-ui', '')
   host.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:2147483646'
   bar = host.attachShadow({ mode: 'open' })
   bar.innerHTML = '<style>' +
@@ -51,8 +51,8 @@ const SCRIPT = `<script data-livemark-proposal>(() => {
     '<button data-v="before" aria-pressed="false">Before</button><button data-v="after" aria-pressed="true">After</button>' +
     '<button class="c" aria-pressed="false">Changes</button></div>'
   bar.querySelector('.t').textContent = meta.title
-  bar.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => window.livemarkView(b.dataset.v)))
-  bar.querySelector('.c').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', String(window.livemarkChanges(!document.documentElement.classList.contains('livemark-show-changes'))))
+  bar.querySelectorAll('[data-v]').forEach((b) => (b.onclick = () => window.pinpointView(b.dataset.v)))
+  bar.querySelector('.c').onclick = (e) => e.currentTarget.setAttribute('aria-pressed', String(window.pinpointChanges(!document.documentElement.classList.contains('pinpoint-show-changes'))))
   document.documentElement.append(host)
 })()</script>`
 
@@ -73,16 +73,16 @@ export function parseNotes(raw) {
 
 /** Builds the proposal page from a captured page's HTML (a pin's page, a snapshot, or an earlier proposal). */
 export function proposalHtml(page, meta) {
-  let html = page.replace(/<script data-livemark-[a-z]+>[\s\S]*?<\/script>\s*/g, '').replace(/<script type="application\/json" id="livemark-meta">[\s\S]*?<\/script>\s*/g, '')
+  let html = page.replace(/<script data-pinpoint-[a-z]+>[\s\S]*?<\/script>\s*/g, '').replace(/<script type="application\/json" id="pinpoint-meta">[\s\S]*?<\/script>\s*/g, '')
   // an earlier proposal as the base: start from its After
-  const after = new RegExp(`${AFTER_START.replace(/[()]/g, '\\$&')}([\\s\\S]*?)${AFTER_END}[\\s\\S]*?<template id="livemark-before">[\\s\\S]*?</template>`).exec(html)
+  const after = new RegExp(`${AFTER_START.replace(/[()]/g, '\\$&')}([\\s\\S]*?)${AFTER_END}[\\s\\S]*?<template id="pinpoint-before">[\\s\\S]*?</template>`).exec(html)
   if (after) html = html.replace(after[0], after[1].trim())
   const m = /<body([^>]*)>([\s\S]*)<\/body>/i.exec(html)
   if (!m) throw new Error('the base page has no <body>')
   const inner = m[2].trim()
-  const metaTag = `<script type="application/json" id="livemark-meta">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>`
+  const metaTag = `<script type="application/json" id="pinpoint-meta">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>`
   const head = html.slice(0, m.index).replace(/<\/head>/i, () => `${metaTag}\n</head>`)
-  const body = `<body${m[1]}>\n${AFTER_START}\n${inner}\n${AFTER_END}\n<template id="livemark-before">\n${inner}\n</template>\n${SCRIPT}\n</body>`
+  const body = `<body${m[1]}>\n${AFTER_START}\n${inner}\n${AFTER_END}\n<template id="pinpoint-before">\n${inner}\n</template>\n${SCRIPT}\n</body>`
   return head + body + html.slice(m.index + m[0].length)
 }
 
@@ -97,10 +97,10 @@ export async function propose(p, cfg, opt) {
   const from = opt.from && opt.from !== true ? String(opt.from) : null
   // --from is a captured page (a file), or a route/URL to snapshot now; a file that is not there is an error
   let base = from && !isRouteLike(from) ? resolveFrom(p, from) : null
-  if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .livemark/snaps/, .livemark/, the repo): pass a captured file, or a route like "#/settings"`)
+  if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .pinpoint/snaps/, .pinpoint/, the repo): pass a captured file, or a route like "#/settings"`)
   if (!base) base = await snapshot(p, cfg, from || (opt.route && opt.route !== true ? String(opt.route) : '/'), {})
   const notes = parseNotes(opt.notes)
-  const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="livemark-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
+  const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="pinpoint-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
   const meta = { slug, title, route, notes, from: base.replace(p.root, '').replace(/\\/g, '/').replace(/^\//, ''), created: new Date().toISOString() }
   writeFileSync(file, proposalHtml(readFileSync(base, 'utf8'), meta))
   upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending' })

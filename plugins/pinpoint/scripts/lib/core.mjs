@@ -1,11 +1,11 @@
-// Paths, the per-repo state, slugs and the .gitignore entry. Everything Livemark keeps for a repo lives in
-// <repo>/.livemark/: config.json, state.json, one <slug>.html per proposal (flat), app/ (the build), snaps/ (pages
+// Paths, the per-repo state, slugs and the .gitignore entry. Everything Pinpoint keeps for a repo lives in
+// <repo>/.pinpoint/: config.json, state.json, one <slug>.html per proposal (flat), app/ (the build), snaps/ (pages
 // captured at pin time), shots/ (uploaded screenshots).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-export const DIR_NAME = '.livemark'
+export const DIR_NAME = '.pinpoint'
 
 export function repoRoot(from = process.cwd()) {
   try {
@@ -13,6 +13,20 @@ export function repoRoot(from = process.cwd()) {
   } catch {
     return resolve(from)
   }
+}
+
+/** A repo set up before the rename keeps its notes and previews: .livemark/ moves to .pinpoint/, and so does its .gitignore line. */
+export function moveLegacyDir(root) {
+  const old = join(root, '.livemark'), dir = join(root, DIR_NAME)
+  if (!existsSync(old) || existsSync(dir)) return false
+  renameSync(old, dir)
+  const gi = join(root, '.gitignore')
+  if (existsSync(gi)) {
+    const cur = readFileSync(gi, 'utf8')
+    const next = cur.replace(/^# Livemark review files(?=\r?$)/m, '# Pinpoint review files').replace(/^\.livemark\/?(?=\r?$)/m, `${DIR_NAME}/`)
+    if (next !== cur) writeFileSync(gi, next)
+  }
+  return true
 }
 
 export function paths(root) {
@@ -134,7 +148,7 @@ export function takenSlugs(p, s) {
   return taken
 }
 
-// ---- keep .livemark/ out of git: one line in the repo's .gitignore ----
+// ---- keep .pinpoint/ out of git: one line in the repo's .gitignore ----
 export function ensureIgnored(root) {
   try {
     execFileSync('git', ['rev-parse', '--git-dir'], { cwd: root, stdio: 'ignore' })
@@ -149,6 +163,6 @@ export function ensureIgnored(root) {
   const cur = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const eol = cur.includes('\r\n') ? '\r\n' : '\n'
   const sep = !cur ? '' : cur.endsWith(eol + eol) ? '' : cur.endsWith('\n') ? eol : eol + eol
-  writeFileSync(file, cur + sep + `# Livemark review files${eol}${DIR_NAME}/${eol}`)
+  writeFileSync(file, cur + sep + `# Pinpoint review files${eol}${DIR_NAME}/${eol}`)
   return `added ${DIR_NAME}/ to .gitignore`
 }

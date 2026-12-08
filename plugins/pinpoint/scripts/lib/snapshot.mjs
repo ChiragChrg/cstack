@@ -1,8 +1,8 @@
-// `livemark snapshot`: one page of the app as a self-contained HTML file in .livemark/snaps/snap-<route>.html, through the Chrome
+// `pinpoint snapshot`: one page of the app as a self-contained HTML file in .pinpoint/snaps/snap-<route>.html, through the Chrome
 // DevTools protocol (Node 22's built-in WebSocket; no Playwright). Three ways in:
 //  - attach: something already listens on config.snapshot.cdpPort (the running desktop window: WebView2 / Electron
 //    started with a remote-debugging port, or a Chrome you started with one) → real data, the page as it is
-//  - build:  the static build in .livemark/app/, through the Livemark server, in a headless Chrome/Edge
+//  - build:  the static build in .pinpoint/app/, through the Pinpoint server, in a headless Chrome/Edge
 //  - live:   config.snapshot.url (a running dev server) in a headless Chrome/Edge
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -69,7 +69,7 @@ class Cdp {
 }
 
 export function findBrowser() {
-  if (process.env.LIVEMARK_BROWSER) return process.env.LIVEMARK_BROWSER
+  if (process.env.PINPOINT_BROWSER) return process.env.PINPOINT_BROWSER
   const e = process.env
   const list =
     process.platform === 'win32'
@@ -84,12 +84,12 @@ export function findBrowser() {
         ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Chromium.app/Contents/MacOS/Chromium']
         : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge', '/snap/bin/chromium']
   const hit = list.find((f) => f && existsSync(f))
-  if (!hit) throw new Error('no Chrome or Edge found: set LIVEMARK_BROWSER to a Chromium-based browser')
+  if (!hit) throw new Error('no Chrome or Edge found: set PINPOINT_BROWSER to a Chromium-based browser')
   return hit
 }
 
 async function launchHeadless(width, height) {
-  const profile = mkdtempSync(join(tmpdir(), 'livemark-chrome-'))
+  const profile = mkdtempSync(join(tmpdir(), 'pinpoint-chrome-'))
   const proc = spawn(findBrowser(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' })
   const portFile = join(profile, 'DevToolsActivePort')
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100)
@@ -162,9 +162,9 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
       if (!cfg.snapshot?.url) throw new Error('config.snapshot.url is not set (the running app to snapshot)')
       url = targetUrl(cfg.snapshot.url, route, { hash: false })
     } else {
-      if (!existsSync(join(p.app, 'index.html'))) throw new Error('no build yet: run "livemark build" first')
+      if (!existsSync(join(p.app, 'index.html'))) throw new Error('no build yet: run "pinpoint build" first')
       const st = await isServing(cfg, p.root)
-      if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .livemark/config.json`)
+      if (st === 'other') throw new Error(`port ${servePort(cfg)} is used by something else: set another serve.port in .pinpoint/config.json`)
       if (!st) server = await startServer(p, cfg)
       url = targetUrl(serveOrigin(cfg) + '/', route, { hash: true })
     }
@@ -196,7 +196,7 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
     }
     await sleep(wait)
     await cdp.evaluate(`document.fonts ? document.fonts.ready.then(() => true) : true`)
-    const html = await cdp.evaluate(captureSource() + '\n;livemarkCapture(window)')
+    const html = await cdp.evaluate(captureSource() + '\n;pinpointCapture(window)')
     if (!html || html.length < 100) throw new Error('the page came back empty')
     const file = out ? (isAbsolute(out) ? out : join(ensureDir(p.snaps), out)) : join(ensureDir(p.snaps), snapshotName(route))
     writeFileSync(file, html)

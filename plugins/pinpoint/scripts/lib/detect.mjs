@@ -84,7 +84,7 @@ export function detect(root) {
     cfg.framework = fw.name
     cfg.snapshot.url = `http://localhost:${fw.port}`
     cfg.verify = verifyFor(pkg, dir, root)
-    // the running dev server, passed through Livemark: live reload, and whatever the dev server serves
+    // the running dev server, passed through Pinpoint: live reload, and whatever the dev server serves
     if (pkg.scripts?.dev) cfg.dev = { url: `http://localhost:${fw.port}`, cwd, cmd: 'npm run dev' }
     if (fw.build) cfg.build = { cwd, ...fw.build }
     else if (cfg.dev) cfg.source = 'dev'

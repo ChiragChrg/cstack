@@ -1,9 +1,0 @@
-{
-  "name": "livemark",
-  "displayName": "Livemark",
-  "version": "0.2.1",
-  "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement. Built on Lavish.",
-  "author": { "name": "Oriv" },
-  "license": "MIT",
-  "keywords": ["ui", "review", "annotate", "lavish", "preview", "frontend"]
-}
