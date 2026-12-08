@@ -45,7 +45,7 @@ Then:
 | You | Claude |
 |---|---|
 | press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), say what should change, then **Send to Claude** | saves the page exactly as you saw it and makes a preview, which opens as a tab |
-| look at it: **Before / After / Changes**; point at something in it, or write a note under **Previews** and press **Modify** | edits that same preview |
+| look at it: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it, or write a note under **Previews** and press **Modify** | edits that same preview |
 | press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), rebuilds, moves it to the **Archive** |
 | press **Discard** | archives it, changes nothing |
 
