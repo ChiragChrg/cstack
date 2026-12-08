@@ -25,7 +25,10 @@ CLI (zero-dependency Node 22): `LM="node ${CLAUDE_PLUGIN_ROOT}/scripts/livemark.
 ## 1. Start
 1. `$LM init`. On the first run it detects the app and writes `config.json`. Show the config to the person (one
    short line per field) and let them correct it.
-2. Get the app in, by `config.source`:
+2. Get the app in, by `config.source` (or what the person asks for):
+   - **dev** (interactive and live: the running dev server, passed through Livemark, so saved changes show at once;
+     preferred when `config.dev` is set): if nothing answers at `config.dev.url`, start `config.dev.cmd` in
+     `config.dev.cwd` in the background. Then `$LM open --dev` (step 3).
    - **build** (interactive; the frontend without its backend, so mock data or empty states): `$LM build`.
    - **snapshot** (real data, not clickable): the app runs at `config.snapshot.url`, or a desktop web view is started
      with a debugging port = `config.snapshot.cdpPort` (WebView2: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`;
@@ -72,7 +75,7 @@ A change to that preview. Edit the After part of the same `<slug>.html` (never a
 2. Find the source: grep for the element's text, the class names in the selector and HTML, and the route's page
    component. Implement the change so the real UI matches the preview's After part; touch only what it needs.
 3. Run `config.verify` if set; fix what it reports in the files you changed.
-4. Build mode: `$LM build` (the workspace reloads the app).
+4. Build mode: `$LM build` (the workspace reloads the app). Dev mode: nothing to do, the dev server reloads it.
 5. `$LM state set <slug> implemented` (it moves to the Archive), reply with the changed files and what to look at,
    and propose a commit message in the user's format. Do not commit.
 

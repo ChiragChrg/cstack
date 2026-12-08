@@ -34,6 +34,7 @@ In any repo, ask Claude: **`/livemark`**. It will:
 2. **Get the app in**, one of three ways:
    | Source | What you see | Works for |
    |---|---|---|
+   | **dev** | your running dev server, clickable and live: an approved change shows as soon as it is saved | anything with a dev server (Vite, Next.js, SvelteKit, CRA, Angular, …) |
    | **build** | the real frontend, clickable, on mock data or empty states (no backend) | Vite, CRA, Angular, Astro, Vue CLI, Parcel, plain static sites |
    | **snapshot** | real data, frozen (not clickable) | a running dev server; a desktop web view (WebView2 / Electron) started with a debugging port; Next.js, SvelteKit |
    | **screenshots** | the screenshots you upload | anything else |
@@ -80,9 +81,10 @@ Nothing is written to your source until you approve, and nothing is ever committ
 
 ## How it works
 
-- `livemark open` starts a small server for the repo (its own port, from the repo's path): your build at `/`, the
-  workspace at `/__livemark/`. Same origin, so the workspace reaches into the app's frame directly: nothing is
-  injected into your app.
+- `livemark open` starts a small server for the repo (its own port, from the repo's path): your app at `/` (the
+  build, or with `--dev` your running dev server passed through, hot reload included), the workspace at
+  `/__livemark/`. Same origin, so the workspace reaches into the app's frame directly: nothing is injected into
+  your app.
 - Point mode listens in the frame before the app does (opening on pointer-up, so disabled buttons work too). When you
   add a note the page is serialised in the browser (styles, fonts and images inlined, form values kept) and saved, so
   the preview starts from exactly what you saw.

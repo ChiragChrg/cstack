@@ -49,7 +49,7 @@ function verifyFor(pkg, dir, root) {
 export function detect(root) {
   const cfg = {
     name: basename(root),
-    source: 'build', // build | snapshot | screenshots
+    source: 'build', // build | dev | snapshot | screenshots
     build: null, // { cwd, cmd, env? }   cmd/env may use {out}
     snapshot: { url: null, cdpPort: null, routes: ['/'] },
     verify: null,
@@ -84,7 +84,10 @@ export function detect(root) {
     cfg.framework = fw.name
     cfg.snapshot.url = `http://localhost:${fw.port}`
     cfg.verify = verifyFor(pkg, dir, root)
+    // the running dev server, passed through Livemark: live reload, and whatever the dev server serves
+    if (pkg.scripts?.dev) cfg.dev = { url: `http://localhost:${fw.port}`, cwd, cmd: 'npm run dev' }
     if (fw.build) cfg.build = { cwd, ...fw.build }
+    else if (cfg.dev) cfg.source = 'dev'
     else {
       cfg.source = 'snapshot'
       cfg.notes.push(fw.why)

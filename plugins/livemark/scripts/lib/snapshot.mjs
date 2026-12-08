@@ -156,7 +156,9 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
   if (attach) {
     port = cdpPort
   } else {
-    if (live || cfg.source === 'snapshot') {
+    if (cfg.source === 'dev' && cfg.dev?.url && !live) {
+      url = targetUrl(cfg.dev.url, route, { hash: false })
+    } else if (live || cfg.source === 'snapshot') {
       if (!cfg.snapshot?.url) throw new Error('config.snapshot.url is not set (the running app to snapshot)')
       url = targetUrl(cfg.snapshot.url, route, { hash: false })
     } else {

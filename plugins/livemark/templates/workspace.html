@@ -7,107 +7,187 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M10 9v14h12' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='21' cy='11' r='3' fill='%23fbbf24'/%3E%3C/svg%3E">
 <style>
   :root {
-    color-scheme:dark;
-    --bg:#0f1117; --panel:#161922; --sunk:#1c202b; --line:#262b38; --line-2:#363c4d; --ink:#e7e9f0; --ink-2:#aab0c2; --ink-3:#787f95;
-    --brand:#6366f1; --brand-2:#a5b4fc; --brand-hover:#4f46e5; --brand-tint:rgba(99,102,241,.16); --pin:#f59e0b; --pin-tint:rgba(245,158,11,.16);
-    --ok:#16a34a; --ok-ink:#4ade80; --ok-tint:rgba(34,197,94,.14); --warn:#fbbf24; --err:#f87171; --err-tint:rgba(248,113,113,.12);
-    --sans: Inter, "Segoe UI", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
-    --r:10px;
+    color-scheme: dark;
+    --bg: #0b0d12; --panel: #11141b; --raise: #171b24; --hover: #1d2230; --line: #222735; --line-2: #2e3445;
+    --ink: #eceef4; --ink-2: #a3a9bb; --ink-3: #6b7287;
+    --brand: #6366f1; --brand-hover: #575ae6; --brand-ink: #b4b8ff; --brand-tint: rgba(99, 102, 241, .14);
+    --pin: #f5a524; --pin-ink: #1a1200; --pin-tint: rgba(245, 165, 36, .14);
+    --ok: #22a55a; --ok-hover: #1e944f; --ok-ink: #5fd68f; --err: #f87171;
+    --sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+    --r: 10px;
   }
-  *,*::before,*::after{box-sizing:border-box}
-  [hidden]{display:none !important}
-  html,body{height:100%;margin:0}
-  body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--sans);display:grid;grid-template-rows:52px minmax(0,1fr);overflow:hidden}
-  button{font:inherit;color:inherit}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-  /* top bar */
-  header{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
-  .brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
-  .brand svg{width:22px;height:22px;display:block}
-  .brand small{font-weight:500;color:var(--ink-3)}
-  .tabs{display:flex;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none;flex:1}
-  .tab{display:flex;align-items:center;gap:6px;border:1px solid transparent;background:none;border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap;color:var(--ink-2);max-width:240px}
-  .tab span{overflow:hidden;text-overflow:ellipsis}
-  .tab:hover{background:var(--sunk)} .tab[aria-selected=true]{background:var(--brand-tint);color:var(--brand-2);border-color:rgba(99,102,241,.45);font-weight:600}
-  .tab .dot{width:6px;height:6px;border-radius:50%;background:var(--pin);flex:none}
-  .route{font:12px var(--mono);color:var(--ink-3);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .seg{display:inline-flex;border:1px solid var(--line-2);border-radius:8px;overflow:hidden}
-  .seg button{border:0;background:var(--panel);padding:5px 10px;cursor:pointer;color:var(--ink-2)} .seg button+button{border-left:1px solid var(--line-2)}
-  .seg button[aria-pressed=true]{background:var(--brand);color:#fff}
-  .ibtn{border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:5px 9px;cursor:pointer;color:var(--ink-2)} .ibtn:hover{border-color:var(--ink-3)}
-  .point{display:flex;align-items:center;gap:7px;border:1px solid var(--line-2);background:var(--panel);border-radius:999px;padding:5px 12px 5px 9px;cursor:pointer;font-weight:600}
-  .point svg{width:16px;height:16px}
-  .point[aria-pressed=true]{background:var(--pin);border-color:var(--pin);color:#1b1300;box-shadow:0 0 0 3px var(--pin-tint)}
-  kbd{font:11px var(--mono);border:1px solid var(--line-2);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--panel);color:var(--ink-2)}
-  /* main */
-  .main{display:grid;grid-template-columns:minmax(0,1fr) 370px;min-height:0}
-  .stage{position:relative;min-width:0;min-height:0;background:var(--sunk)}
-  .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
-  .stage.pointing iframe{cursor:crosshair}
-  .overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-  .hl{position:absolute;border:2px solid var(--pin);border-radius:4px;background:var(--pin-tint);transition:all .06s;display:none}
-  .hl b{position:absolute;left:-2px;bottom:100%;margin-bottom:3px;background:var(--pin);color:#1b1300;font:600 11px var(--mono);padding:1px 6px;border-radius:4px;white-space:nowrap}
-  .pop{position:absolute;width:330px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);padding:12px;pointer-events:auto;display:none}
-  .pop h4{margin:0 0 2px;font-size:13px} .pop .what{font:12px var(--mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .pop textarea{margin:10px 0}
-  .empty-stage{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink-3);padding:30px}
-  .toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#eef0f6;color:#161a26;border-radius:999px;padding:7px 14px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .2s;pointer-events:none}
-  .toast.on{opacity:1}
-  /* side panel */
-  aside{display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--panel);border-left:1px solid var(--line);min-height:0}
-  .ptabs{display:flex;gap:2px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
-  .ptab{border:0;background:none;padding:8px 10px;border-bottom:2px solid transparent;cursor:pointer;color:var(--ink-2);display:flex;gap:6px;align-items:center}
-  .ptab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--brand);font-weight:600}
-  .count{font:600 10px var(--mono);background:var(--sunk);color:var(--ink-2);border-radius:999px;padding:1px 6px} .count.hot{background:var(--pin);color:#1b1300}
-  .pbody{overflow:auto;padding:12px;min-height:0}
-  .pfoot{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center;background:var(--panel)}
-  .pfoot .hint{flex:1;color:var(--ink-3);font-size:12px}
-  .btn{border:1px solid var(--line-2);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:500}
-  .btn:hover{border-color:var(--ink-3)} .btn:disabled{opacity:.45;cursor:default}
-  .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff} .btn.pri:hover{background:var(--brand-hover)}
-  .btn.ok{background:var(--ok);border-color:var(--ok);color:#fff} .btn.danger{color:var(--err)} .btn.sm{padding:3px 8px;font-size:12px}
-  textarea,input[type=text]{width:100%;font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:8px;padding:7px 9px}
-  textarea{min-height:60px;resize:vertical} textarea:focus,input:focus{outline:2px solid var(--brand);outline-offset:-1px;border-color:transparent}
-  label.f{display:block;font-size:12px;color:var(--ink-2);margin:10px 0 4px} .req{color:var(--err)}
-  .card{border:1px solid var(--line);border-radius:var(--r);padding:10px;margin-bottom:8px;background:var(--panel)}
-  .card.queued{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.06)}
-  .card .h{display:flex;gap:6px;align-items:center;margin-bottom:4px;min-width:0}
-  .card .h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-  .chip{font:600 10px var(--mono);text-transform:uppercase;letter-spacing:.03em;border-radius:4px;padding:1px 6px;background:var(--sunk);color:var(--ink-2);white-space:nowrap}
-  .chip.queued{background:var(--pin-tint);color:var(--warn)} .chip.sent{background:var(--brand-tint);color:var(--brand-2)} .chip.delivered{background:var(--ok-tint);color:var(--ok-ink)}
-  .chip.implemented{background:var(--ok-tint);color:var(--ok-ink)} .chip.approved{background:var(--pin-tint);color:var(--warn)} .chip.discarded{color:var(--ink-3)}
-  .meta{font:11px var(--mono);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .note-text{white-space:pre-wrap;word-break:break-word}
-  .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px} .sp{flex:1}
-  .msg{border-left:3px solid var(--brand);background:var(--brand-tint);border-radius:0 8px 8px 0;padding:8px 10px;margin-bottom:8px}
-  .msg .who{font:600 11px var(--mono);color:var(--brand-2);margin-bottom:2px}
-  .section-h{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);margin:14px 0 8px}
-  .section-h:first-child{margin-top:0}
-  .muted{color:var(--ink-3)}
-  .thumb{display:block;width:100%;aspect-ratio:16/10;border:1px solid var(--line);border-radius:8px;overflow:hidden;position:relative;background:var(--sunk);margin:6px 0}
-  .thumb iframe{position:absolute;left:0;top:0;width:1440px;height:900px;border:0;transform-origin:0 0;pointer-events:none}
-  .drop{border:2px dashed var(--line-2);border-radius:10px;padding:18px;text-align:center;color:var(--ink-2);background:var(--sunk);cursor:pointer}
-  .drop.over{border-color:var(--brand);background:var(--brand-tint)}
-  .shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
-  .shots div{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden} .shots img{display:block;width:100%;height:64px;object-fit:cover;object-position:top}
-  .shots button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:4px;cursor:pointer;padding:0 5px}
-  .status{font-size:12px;min-height:18px;margin-top:6px} .status.ok{color:var(--ok-ink)} .status.err{color:var(--err)}
-  .welcome{border:1px dashed var(--line-2);border-radius:var(--r);padding:12px;color:var(--ink-2)} .welcome ol{margin:6px 0 0;padding-left:18px}
-  @media (max-width:980px){ .main{grid-template-columns:minmax(0,1fr) 300px} .route{display:none} }
+  *, *::before, *::after { box-sizing: border-box }
+  [hidden] { display: none !important }
+  html, body { height: 100%; margin: 0 }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.5 var(--sans); display: grid; grid-template-rows: 48px minmax(0, 1fr); overflow: hidden; -webkit-font-smoothing: antialiased }
+  button { font: inherit; color: inherit; cursor: pointer }
+  svg { flex: none }
+  .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+
+  /* ── top bar ── */
+  header { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); min-width: 0 }
+  .logo { width: 22px; height: 22px; margin-right: 8px; display: block }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--ok-ink); margin-right: 6px }
+  .live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ok-ink); box-shadow: 0 0 0 3px rgba(95, 214, 143, .18) }
+  .tabs { display: flex; gap: 2px; min-width: 0; flex: 1; overflow-x: auto; scrollbar-width: none }
+  .tab { display: flex; align-items: center; gap: 7px; border: 0; background: none; border-radius: 7px; padding: 6px 10px; white-space: nowrap; color: var(--ink-3); max-width: 260px; font-weight: 500 }
+  .tab span { overflow: hidden; text-overflow: ellipsis }
+  .tab:hover { color: var(--ink-2); background: var(--raise) }
+  .tab[aria-selected=true] { color: var(--ink); background: var(--hover) }
+  .tab .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pin); flex: none }
+  .tab .x { font-style: normal; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--ink-3); margin-right: -4px; font-size: 14px; line-height: 1 }
+  .tab .x:hover { background: var(--line-2); color: var(--ink) }
+  .seg { display: inline-flex; background: var(--raise); border-radius: 8px; padding: 2px }
+  .seg button { border: 0; background: none; padding: 4px 11px; border-radius: 6px; color: var(--ink-3); font-weight: 500 }
+  .seg button:hover { color: var(--ink) }
+  .seg button[aria-pressed=true] { background: var(--line-2); color: var(--ink) }
+  .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border: 0; background: none; border-radius: 8px; color: var(--ink-3) }
+  .icon-btn:hover { background: var(--raise); color: var(--ink) }
+  .icon-btn[aria-pressed=true] { background: var(--pin-tint); color: var(--pin) }
+  .divider { width: 1px; height: 20px; background: var(--line); margin: 0 4px }
+  .point { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--raise); border-radius: 8px; height: 32px; padding: 0 8px 0 10px; font-weight: 600; line-height: 1 }
+  .point:hover { border-color: var(--ink-3) }
+  .point .ico { display: block }
+  .point kbd { display: inline-flex; align-items: center; height: 18px; font: 500 10px/1 var(--mono); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px }
+  .point[aria-pressed=true] { background: var(--pin); border-color: var(--pin); color: var(--pin-ink) }
+  .point[aria-pressed=true] kbd { color: var(--pin-ink); border-color: rgba(0, 0, 0, .25) }
+
+  /* ── stage ── */
+  .main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0 }
+  .stage { position: relative; min-width: 0; min-height: 0 }
+  .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff }
+  .stage.pointing iframe { cursor: crosshair }
+  .overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden }
+  .hl { position: absolute; border: 2px solid var(--pin); border-radius: 5px; background: var(--pin-tint); display: none }
+  .hl b { position: absolute; left: -2px; bottom: 100%; margin-bottom: 4px; background: var(--pin); color: var(--pin-ink); font: 600 11px var(--mono); padding: 2px 6px; border-radius: 4px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis }
+  .pop { position: absolute; width: 320px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, .55); padding: 10px; pointer-events: auto; display: none }
+  .pop-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px }
+  .pop textarea { min-height: 72px; border-color: transparent; background: var(--raise) }
+  .pop-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px }
+  .empty-stage { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--ink-3); padding: 30px; background: var(--bg) }
+  .empty-stage b { color: var(--ink); display: block; font-size: 15px; margin-bottom: 4px }
+  .toast { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 8px); background: var(--raise); border: 1px solid var(--line-2); color: var(--ink); border-radius: 10px; padding: 8px 14px; font-size: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none }
+  .toast.on { opacity: 1; transform: translate(-50%, 0) }
+
+  /* ── side panel ── */
+  aside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--panel); border-left: 1px solid var(--line); min-height: 0 }
+  .phead { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line) }
+  .ptab { border: 0; background: none; padding: 6px 10px; border-radius: 7px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; font-weight: 500 }
+  .ptab:hover { color: var(--ink-2) }
+  .ptab[aria-selected=true] { color: var(--ink); background: var(--raise) }
+  .badge { font: 600 10px/16px var(--mono); min-width: 16px; text-align: center; border-radius: 8px; padding: 0 4px; background: var(--line-2); color: var(--ink-2) }
+  .badge.hot { background: var(--pin); color: var(--pin-ink) }
+  .badge:empty { display: none }
+  .sp { flex: 1 }
+  .pbody { overflow: auto; padding: 14px 12px; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent }
+  .pfoot { border-top: 1px solid var(--line); padding: 10px 12px }
+  .send { width: 100%; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 9px; background: var(--brand); color: #fff; font-weight: 600 }
+  .send:hover { background: var(--brand-hover) }
+  .send:disabled { background: var(--raise); color: var(--ink-3); cursor: default }
+  .send .n { font: 600 11px/18px var(--mono); min-width: 18px; padding: 0 5px; border-radius: 9px; background: rgba(255, 255, 255, .22) }
+
+  .label { font: 600 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 18px 2px 8px }
+  .label:first-child { margin-top: 0 }
+  .chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font: 500 11px var(--mono); color: var(--ink-2); background: var(--raise); border-radius: 5px; padding: 1px 6px; min-width: 0 }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .note { position: relative; padding: 10px 12px; border-radius: var(--r); border: 1px solid var(--line-2); background: var(--raise); margin-bottom: 8px }
+  .note:hover { border-color: var(--ink-3) }
+  .note .chip { background: none; padding: 0; color: var(--ink-3); padding-right: 60px }
+  .note .text { white-space: pre-wrap; word-break: break-word; margin-top: 2px; color: var(--ink) }
+  .note .tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s }
+  .note:hover .tools, .note:focus-within .tools { opacity: 1 }
+  .note .tools button { width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: var(--panel); border-radius: 6px; color: var(--ink-3) }
+  .note .tools button:hover { color: var(--ink) }
+  .note textarea { margin-top: 8px }
+  .note .save { margin-top: 6px; display: flex; justify-content: flex-end; gap: 6px }
+
+  .feed { display: flex; flex-direction: column; gap: 10px }
+  .me { align-self: flex-end; max-width: 88%; background: var(--brand-tint); border-radius: 12px 12px 4px 12px; padding: 8px 11px }
+  .me .chip { background: rgba(0, 0, 0, .22) }
+  .me .text { margin-top: 4px; white-space: pre-wrap; word-break: break-word }
+  .me .meta { font-size: 11px; color: var(--ink-3); text-align: right; margin-top: 3px }
+  .claude { max-width: 94%; padding-left: 10px; border-left: 2px solid var(--brand) }
+  .claude .body { white-space: pre-wrap; word-break: break-word; color: var(--ink) }
+  .claude .meta { font-size: 11px; color: var(--ink-3); margin-top: 2px }
+
+  .welcome { text-align: center; padding: 48px 18px 20px; color: var(--ink-3) }
+  .welcome .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--pin-tint); color: var(--pin); display: grid; place-items: center; margin: 0 auto 14px }
+  .welcome .mark .ico { width: 22px; height: 22px }
+  .welcome b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 4px }
+  .welcome kbd { font: 500 11px var(--mono); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; color: var(--ink-2) }
+  .muted { color: var(--ink-3) }
+
+  .pcard { background: var(--raise); border-radius: 12px; overflow: hidden; margin-bottom: 10px; border: 1px solid transparent }
+  .pcard:hover { border-color: var(--line-2) }
+  .thumb { display: block; width: 100%; aspect-ratio: 16/9; border: 0; padding: 0; overflow: hidden; position: relative; background: var(--bg) }
+  .thumb iframe { position: absolute; left: 0; top: 0; width: 1440px; height: 810px; border: 0; transform-origin: 0 0; pointer-events: none }
+  .thumb::after { content: 'Open'; position: absolute; inset: auto 8px 8px auto; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; opacity: 0; transition: opacity .12s }
+  .thumb:hover::after { opacity: 1 }
+  .pcard .in { padding: 10px 12px 12px }
+  .pcard h3 { margin: 0; font-size: 13px; font-weight: 600 }
+  .pcard ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 12px }
+  .pcard li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .pcard li::before { content: '— '; color: var(--ink-3) }
+  .pcard .state { font-size: 12px; color: var(--ink-3) }
+  .pcard .btn:disabled { opacity: 1 }
+  .pcard .btn.ok:disabled { background: transparent; border-color: rgba(95, 214, 143, .35); color: var(--ok-ink) }
+  .acts { display: flex; gap: 6px; margin-top: 10px; align-items: center }
+  .btn { height: 30px; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 0 12px; font-weight: 500; color: var(--ink-2) }
+  .btn:hover { color: var(--ink); border-color: var(--ink-3) }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600 }
+  .btn.ok:hover { background: var(--ok-hover) }
+  .btn.pri { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600 }
+  .btn.pri:hover { background: var(--brand-hover) }
+  .btn.quiet { border-color: transparent; color: var(--ink-3) }
+  .btn.quiet:hover { color: var(--err); border-color: transparent }
+  .btn:disabled { opacity: .5; cursor: default }
+
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; color: var(--ink-2); text-decoration: none }
+  .row:hover { background: var(--raise); color: var(--ink) }
+  .row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .row .w { font-size: 11px; color: var(--ink-3) }
+  .st { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--ink-3) }
+  .st.implemented { background: var(--ok-ink) } .st.approved { background: var(--pin) }
+
+  textarea, input[type=text] { width: 100%; font: inherit; background: var(--bg); color: var(--ink); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; resize: vertical }
+  textarea { min-height: 64px }
+  textarea::placeholder, input::placeholder { color: var(--ink-3) }
+  textarea:focus, input:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint) }
+  .field { margin-top: 12px }
+  .field label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 5px } .req { color: var(--err) }
+  .drop { border: 1.5px dashed var(--line-2); border-radius: 10px; padding: 22px 12px; text-align: center; color: var(--ink-2); cursor: pointer }
+  .drop:hover, .drop.over { border-color: var(--brand); background: var(--brand-tint) }
+  .drop small { display: block; color: var(--ink-3); margin-top: 2px }
+  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px }
+  .shots:empty { display: none }
+  .shots div { position: relative; border-radius: 6px; overflow: hidden }
+  .shots img { display: block; width: 100%; height: 64px; object-fit: cover; object-position: top }
+  .shots button { position: absolute; top: 3px; right: 3px; border: 0; background: rgba(0, 0, 0, .7); color: #fff; border-radius: 5px; width: 20px; height: 20px; padding: 0; line-height: 20px }
+  .status { font-size: 12px; min-height: 18px; margin: 8px 0 0 } .status.ok { color: var(--ok-ink) } .status.err { color: var(--err) }
+  .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-3); padding: 0; margin-bottom: 10px }
+  .back:hover { color: var(--ink) }
+  @media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr) 300px } }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>Livemark <small id="app-name"></small></div>
+  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Livemark"><title id="logo-title">Livemark</title><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M10 9v14h12" stroke="white" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="11" r="3" fill="#fbbf24"/></svg>
+  <span class="live" id="live" hidden title="The running dev server: changes show as soon as they are saved">Live</span>
   <nav class="tabs" id="tabs" role="tablist" aria-label="What the stage shows"></nav>
-  <span class="route" id="route" title="Current route"></span>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
-    <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="changes" aria-pressed="false">Changes</button>
+    <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button>
   </div>
-  <button type="button" class="ibtn" id="reload" title="Reload the frame">Reload</button>
-  <button type="button" class="point" id="point" aria-pressed="false" title="Point at an element to add a note (or hold Alt and click)">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
-    Point
+  <button type="button" class="icon-btn" id="changes" hidden aria-pressed="false" title="Outline what changed">
+    <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/></svg>
+  </button>
+  <button type="button" class="icon-btn" id="reload" title="Reload">
+    <svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+  </button>
+  <span class="divider"></span>
+  <button type="button" class="point" id="point" aria-pressed="false" title="Click an element to add a note">
+    <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+    Point <kbd>Alt</kbd>
   </button>
 </header>
 
@@ -117,25 +197,27 @@
     <div class="empty-stage" id="empty" hidden></div>
     <div class="overlay" id="overlay">
       <div class="hl" id="hl"><b id="hl-label"></b></div>
-      <div class="pop" id="pop" role="dialog" aria-labelledby="pop-h">
-        <h4 id="pop-h">Add a note</h4>
-        <div class="what" id="pop-what"></div>
-        <textarea id="pop-text" placeholder="What should change here?"></textarea>
-        <div class="acts" style="margin-top:0"><span class="muted" style="font-size:11px;align-self:center"><kbd>Enter</kbd> add · <kbd>Esc</kbd> cancel</span><span class="sp"></span><button type="button" class="btn" id="pop-cancel">Cancel</button><button type="button" class="btn pri" id="pop-add">Add note</button></div>
+      <div class="pop" id="pop" role="dialog" aria-label="Add a note">
+        <div class="pop-top"><span class="chip" id="pop-what"></span><span class="sp"></span><button type="button" class="icon-btn" id="pop-cancel" title="Cancel (Esc)" style="width:24px;height:24px"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <textarea id="pop-text" placeholder="What should change?"></textarea>
+        <div class="pop-foot"><span class="muted" style="font-size:11px">Enter to add · Shift+Enter for a new line</span><span class="sp"></span><button type="button" class="btn pri" id="pop-add">Add</button></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </section>
 
   <aside aria-label="Notes, previews and archive">
-    <div class="ptabs" role="tablist">
-      <button type="button" class="ptab" role="tab" data-p="notes" aria-selected="true">Notes <span class="count" id="c-notes">0</span></button>
-      <button type="button" class="ptab" role="tab" data-p="previews" aria-selected="false">Previews <span class="count" id="c-previews">0</span></button>
-      <button type="button" class="ptab" role="tab" data-p="archive" aria-selected="false">Archive <span class="count" id="c-archive">0</span></button>
-      <button type="button" class="ptab" role="tab" data-p="shot" aria-selected="false">Screenshot</button>
+    <div class="phead" role="tablist">
+      <button type="button" class="ptab" role="tab" data-p="notes" aria-selected="true">Notes <span class="badge" id="c-notes"></span></button>
+      <button type="button" class="ptab" role="tab" data-p="previews" aria-selected="false">Previews <span class="badge" id="c-previews"></span></button>
+      <button type="button" class="ptab" role="tab" data-p="archive" aria-selected="false">Archive</button>
+      <span class="sp"></span>
+      <button type="button" class="icon-btn" id="shot-btn" title="Add screenshots">
+        <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
+      </button>
     </div>
     <div class="pbody" id="pbody"></div>
-    <div class="pfoot"><span class="hint" id="send-hint">Nothing to send</span><button type="button" class="btn pri" id="send" disabled>Send to Claude</button></div>
+    <div class="pfoot"><button type="button" class="send" id="send" disabled>Send to Agent</button></div>
   </aside>
 </div>
 
@@ -150,24 +232,39 @@
   const LM = window.__LM || {}
   const $ = (s, r = document) => r.querySelector(s)
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-  const when = (iso) => { try { return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return '' } }
+  const ago = (iso) => {
+    const s = (Date.now() - new Date(iso).getTime()) / 1000
+    if (!isFinite(s)) return ''
+    if (s < 60) return 'now'
+    if (s < 3600) return Math.floor(s / 60) + 'm'
+    if (s < 86400) return Math.floor(s / 3600) + 'h'
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' })
+  }
   const api = async (path, opts = {}) => {
     const r = await fetch('/__livemark/api/' + path, { ...opts, headers: { 'Content-Type': 'application/json', 'x-livemark': LM.token, ...(opts.headers || {}) } })
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText)
     return r.json()
+  }
+  const ICON = {
+    edit: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    trash: '<svg class="ico" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
+    send: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg>',
+    back: '<svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
+    target: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   }
   const frame = $('#frame'), stage = $('#stage'), hl = $('#hl'), pop = $('#pop'), toastEl = $('#toast')
   let S = { items: [], notes: [], messages: [] }
   let current = 'app' // 'app' or a preview slug
   let panel = 'notes'
   let pointing = false, altDown = false
-  let view = 'after'
 
   const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2200) }
-  $('#app-name').textContent = LM.app ? '· ' + LM.app : ''
+  $('#live').hidden = LM.mode !== 'dev'
+  if (LM.app) { document.title = 'Livemark · ' + LM.app; $('#logo-title').textContent = 'Livemark · ' + LM.app }
 
   // ---------- what the stage shows ----------
   const pending = () => S.items.filter((x) => x.status === 'pending')
+  const queued = () => S.notes.filter((n) => n.status === 'queued')
   function srcFor(id) {
     if (id === 'app') {
       if (S.hasBuild) return '/'
@@ -177,60 +274,58 @@
     const it = S.items.find((x) => x.slug === id)
     return it ? '/__livemark/p/' + encodeURIComponent(it.file || it.slug + '.html') : null
   }
-  function show(id, { keepRoute = false } = {}) {
+  function show(id) {
     if (id !== 'app' && !S.items.some((x) => x.slug === id && x.status === 'pending')) id = 'app'
     const changedTab = id !== current
     current = id
     const src = srcFor(id)
     $('#empty').hidden = !!src
     if (!src) {
-      $('#empty').innerHTML = LM.source === 'screenshots' ? '<div><b>No app preview for this repo.</b><br>Use the Screenshot tab to send pictures of what should change.</div>' : '<div><b>No preview yet.</b><br>Ask Claude to build the app (<code>livemark build</code>) or take a snapshot.</div>'
+      $('#empty').innerHTML = LM.source === 'screenshots' ? '<div><b>No preview for this app</b>Add screenshots from the panel instead.</div>' : '<div><b>Nothing to show yet</b>Claude is building the app; it appears here when ready.</div>'
       frame.removeAttribute('src')
-    } else if (changedTab || !keepRoute || !frame.getAttribute('src')) {
-      frame.src = src
-    }
-    $('#view-seg').hidden = id === 'app'
-    view = 'after'
+    } else if (changedTab || !frame.getAttribute('src')) frame.src = src
+    $('#view-seg').hidden = $('#changes').hidden = id === 'app'
     for (const b of $('#view-seg').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === 'after'))
+    $('#changes').setAttribute('aria-pressed', 'false')
     drawTabs()
   }
   function drawTabs() {
     const tabs = $('#tabs')
     tabs.innerHTML = ''
-    const mk = (id, label, dot) => {
+    // the app is what shows when no preview is open; a preview tab opens it, its × (or a second click) goes back
+    for (const it of pending()) {
+      const open = current === it.slug
       const b = document.createElement('button')
-      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(current === id))
-      b.innerHTML = (dot ? '<i class="dot" aria-hidden="true"></i>' : '') + '<span></span>'
-      b.querySelector('span').textContent = label
-      b.title = label
-      b.onclick = () => show(id)
+      b.type = 'button'; b.className = 'tab'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(open))
+      b.innerHTML = '<i class="dot" aria-hidden="true"></i><span></span>' + (open ? '<i class="x" title="Back to the app" aria-label="Back to the app">×</i>' : '')
+      b.querySelector('span').textContent = it.title || it.slug
+      b.title = open ? 'Back to the app' : 'Preview: ' + (it.title || it.slug)
+      b.onclick = () => show(open ? 'app' : it.slug)
       tabs.appendChild(b)
     }
-    mk('app', S.hasBuild ? 'App' : 'Page')
-    for (const it of pending()) mk(it.slug, it.title || it.slug, true)
   }
   $('#reload').onclick = () => { try { frame.contentWindow.location.reload() } catch { frame.src = frame.src } }
   $('#view-seg').onclick = (e) => {
     const b = e.target.closest('button[data-v]'); if (!b) return
-    const w = frame.contentWindow
-    if (b.dataset.v === 'changes') {
-      const on = b.getAttribute('aria-pressed') !== 'true'
-      b.setAttribute('aria-pressed', String(on)); w?.livemarkChanges?.(on); return
-    }
-    view = b.dataset.v
-    for (const x of $('#view-seg').querySelectorAll('[data-v=before],[data-v=after]')) x.setAttribute('aria-pressed', String(x.dataset.v === view))
-    w?.livemarkView?.(view)
+    for (const x of $('#view-seg').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b))
+    frame.contentWindow?.livemarkView?.(b.dataset.v)
+  }
+  $('#changes').onclick = () => {
+    const on = $('#changes').getAttribute('aria-pressed') !== 'true'
+    $('#changes').setAttribute('aria-pressed', String(on))
+    frame.contentWindow?.livemarkChanges?.(on)
   }
 
   // ---------- pointing: highlight, pin, capture (the frame is same-origin: we reach into it) ----------
   const PICK = 'button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=menuitem],[role=option],[role=switch],[role=checkbox],[role=link]'
   let target = null
   const active = () => pointing || altDown
+  const popOpen = () => pop.style.display === 'block'
   function setPointing(on) {
     pointing = on
     $('#point').setAttribute('aria-pressed', String(on))
     stage.classList.toggle('pointing', on)
-    if (!on && pop.style.display !== 'block') hideHl()
+    if (!on && !popOpen()) hideHl()
   }
   $('#point').onclick = () => setPointing(!pointing)
   function frameRect(el) {
@@ -241,11 +336,11 @@
     const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('title') || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ')
     return t.slice(0, 120)
   }
+  const describe = (tag, text) => tag + (text ? ' · ' + text.slice(0, 48) : '')
   function hlOn(el) {
     const r = frameRect(el)
     Object.assign(hl.style, { display: 'block', left: r.left - 2 + 'px', top: r.top - 2 + 'px', width: r.width + 4 + 'px', height: r.height + 4 + 'px' })
-    const t = label(el)
-    $('#hl-label').textContent = el.tagName.toLowerCase() + (t ? ' · ' + t.slice(0, 40) : '')
+    $('#hl-label').textContent = describe(el.tagName.toLowerCase(), label(el))
   }
   function hideHl() { hl.style.display = 'none' }
   function cssPath(el) {
@@ -276,13 +371,13 @@
     target = el
     hlOn(el)
     const r = frameRect(el), s = stage.getBoundingClientRect()
-    const left = Math.min(Math.max(8, r.left), s.width - 340)
+    const left = Math.min(Math.max(8, r.left), s.width - 330)
     const below = r.top + r.height + 10
-    const top = below + 190 < s.height ? below : Math.max(8, r.top - 200)
+    const top = below + 170 < s.height ? below : Math.max(8, r.top - 180)
     Object.assign(pop.style, { display: 'block', left: left + 'px', top: top + 'px' })
-    const t = label(el)
-    $('#pop-h').textContent = current === 'app' ? 'Add a note' : 'Note on this preview'
-    $('#pop-what').textContent = `<${el.tagName.toLowerCase()}>` + (t ? ` “${t.slice(0, 60)}”` : '')
+    $('#pop-what').innerHTML = '<span></span>'
+    $('#pop-what span').textContent = describe(el.tagName.toLowerCase(), label(el))
+    $('#pop-text').placeholder = current === 'app' ? 'What should change?' : 'What should change in this preview?'
     const ta = $('#pop-text'); ta.value = ''; ta.focus()
   }
   function closePop() { pop.style.display = 'none'; target = null; if (!active()) hideHl() }
@@ -304,17 +399,18 @@
       route: routeOf(w), selector: cssPath(el), tag: el.tagName.toLowerCase(), text: label(el), html: excerpt(el),
       rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }, viewport: { w: w.innerWidth, h: w.innerHeight }, note: text,
     }
-    $('#pop-add').disabled = true; $('#pop-add').textContent = 'Saving…'
+    const add = $('#pop-add')
+    add.disabled = true; add.textContent = 'Saving…'
     el.setAttribute('data-livemark-pinned', '')
     try {
       body.capture = await window.livemarkCapture(w)
     } catch (err) { console.warn('livemark: could not capture the page', err) } finally { el.removeAttribute('data-livemark-pinned') }
     try {
       await api('notes', { method: 'POST', body: JSON.stringify(body) })
-      toast('Added to notes · Send to Claude when ready')
+      toast('Note added')
       closePop()
       setPanel('notes')
-    } catch (err) { toast('Could not save the note: ' + err.message) } finally { $('#pop-add').disabled = false; $('#pop-add').textContent = 'Add note' }
+    } catch (err) { toast('Could not save the note: ' + err.message) } finally { add.disabled = false; add.textContent = 'Add' }
   }
 
   function wire() {
@@ -331,52 +427,56 @@
     }
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) w.addEventListener(t, swallow, true)
     w.addEventListener('mousemove', (e) => {
-      if (!(active() || e.altKey) || pop.style.display === 'block') return
+      if (!(active() || e.altKey) || popOpen()) return
       const el = e.target.nodeType === 1 ? e.target : e.target.parentElement
       if (el) hlOn(pick(el))
     }, true)
-    w.addEventListener('mouseleave', () => { if (pop.style.display !== 'block') hideHl() })
+    w.addEventListener('mouseleave', () => { if (!popOpen()) hideHl() })
     w.addEventListener('keydown', keys, true)
     w.addEventListener('keyup', keys, true)
     w.addEventListener('blur', () => { altDown = false })
     w.addEventListener('scroll', () => { if (target) hlOn(target) }, true)
-    const upd = () => { $('#route').textContent = current === 'app' ? routeOf(w) : (S.items.find((x) => x.slug === current)?.route || '') }
-    w.addEventListener('hashchange', upd); w.addEventListener('popstate', upd); upd()
-    // SPA navigations without events
-    clearInterval(wire.t); wire.t = setInterval(upd, 1000)
   }
   function keys(e) {
-    if (e.key === 'Alt') { altDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); if (!active() && pop.style.display !== 'block') hideHl() }
-    if (e.type === 'keydown' && e.key === 'Escape') { if (pop.style.display === 'block') closePop(); else setPointing(false) }
+    if (e.key === 'Alt') { altDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); if (!active() && !popOpen()) hideHl() }
+    if (e.type === 'keydown' && e.key === 'Escape') { if (popOpen()) closePop(); else setPointing(false) }
   }
   addEventListener('keydown', keys); addEventListener('keyup', keys)
   frame.addEventListener('load', wire)
 
   // ---------- side panel ----------
   for (const b of document.querySelectorAll('.ptab')) b.onclick = () => setPanel(b.dataset.p)
-  function setPanel(p) { panel = p; for (const b of document.querySelectorAll('.ptab')) b.setAttribute('aria-selected', String(b.dataset.p === p)); drawPanel() }
+  $('#shot-btn').onclick = () => setPanel('shot')
+  function setPanel(p) {
+    panel = p
+    for (const b of document.querySelectorAll('.ptab')) b.setAttribute('aria-selected', String(b.dataset.p === p))
+    $('#shot-btn').setAttribute('aria-pressed', String(p === 'shot'))
+    drawPanel()
+  }
+  const where = (n) =>
+    n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
+      : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
+        : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}` : ''
+  const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`
 
-  function noteCard(n) {
+  function queuedCard(n) {
     const el = document.createElement('div')
-    el.className = 'card' + (n.status === 'queued' ? ' queued' : '')
-    const kind = { pin: 'Pin', 'pin-preview': 'On preview', action: (n.action || '').toUpperCase(), shot: 'Screenshot', message: 'Message' }[n.kind] || n.kind
-    const where = n.kind === 'pin' || n.kind === 'pin-preview' ? `<${esc(n.tag)}>${n.text ? ' “' + esc(n.text.slice(0, 40)) + '”' : ''}` : n.kind === 'action' ? esc(n.title || n.slug) : n.kind === 'shot' ? `${(n.images || []).length} image(s)${n.where ? ' · ' + esc(n.where) : ''}` : ''
-    el.innerHTML = `<div class="h"><span class="chip ${esc(n.status)}">${esc(n.status)}</span><b>${esc(kind)}</b><span class="sp"></span><span class="muted" style="font-size:11px">${esc(when(n.created))}</span></div>
-      ${where ? `<div class="meta">${where}${n.route ? ' · ' + esc(n.route) : ''}</div>` : ''}
-      <div class="note-text"></div>`
-    $('.note-text', el).textContent = n.note || ''
-    if (n.status === 'queued') {
-      const a = document.createElement('div'); a.className = 'acts'
-      a.innerHTML = '<button type="button" class="btn sm" data-a="edit">Edit</button><button type="button" class="btn sm danger" data-a="rm">Remove</button>'
-      a.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return
-        if (b.dataset.a === 'rm') { await api('notes/' + n.id, { method: 'DELETE' }); return refresh() }
-        const ta = document.createElement('textarea'); ta.value = n.note || ''
-        $('.note-text', el).replaceWith(ta); ta.focus()
-        b.textContent = 'Save'; b.dataset.a = 'save'
-        b.onclick = async (ev) => { ev.stopPropagation(); await api('notes/' + n.id, { method: 'PATCH', body: JSON.stringify({ note: ta.value }) }); refresh() }
-      }
-      el.appendChild(a)
+    el.className = 'note'
+    el.innerHTML = `${chip(where(n), n.route || '')}<div class="text"></div>
+      <div class="tools"><button type="button" data-a="edit" title="Edit">${ICON.edit}</button><button type="button" data-a="rm" title="Remove">${ICON.trash}</button></div>`
+    $('.text', el).textContent = n.note || (n.kind === 'action' ? '' : '')
+    if (!n.note) $('.text', el).remove()
+    $('.tools', el).onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return
+      if (b.dataset.a === 'rm') { await api('notes/' + n.id, { method: 'DELETE' }); return refresh() }
+      $('.tools', el).remove()
+      const ta = document.createElement('textarea'); ta.value = n.note || ''
+      const bar = document.createElement('div'); bar.className = 'save'
+      bar.innerHTML = '<button type="button" class="btn">Cancel</button><button type="button" class="btn pri">Save</button>'
+      $('.text', el)?.remove()
+      el.append(ta, bar); ta.focus()
+      bar.firstChild.onclick = () => refresh(true)
+      bar.lastChild.onclick = async () => { await api('notes/' + n.id, { method: 'PATCH', body: JSON.stringify({ note: ta.value }) }); refresh(true) }
     }
     return el
   }
@@ -384,48 +484,66 @@
   function drawPanel() {
     const body = $('#pbody')
     body.innerHTML = ''
-    const queued = S.notes.filter((n) => n.status === 'queued')
-    const archive = S.items.filter((x) => x.status !== 'pending')
-    $('#c-notes').textContent = queued.length
-    $('#c-notes').classList.toggle('hot', queued.length > 0)
-    $('#c-previews').textContent = pending().length
+    const q = queued(), archive = S.items.filter((x) => x.status !== 'pending')
+    $('#c-notes').textContent = q.length || ''
+    $('#c-notes').classList.toggle('hot', q.length > 0)
+    $('#c-previews').textContent = pending().length || ''
     $('#c-previews').classList.toggle('hot', pending().length > 0)
-    $('#c-archive').textContent = archive.length
-    $('#send').disabled = !queued.length
-    $('#send-hint').textContent = queued.length ? `${queued.length} note${queued.length === 1 ? '' : 's'} ready` : 'Nothing to send'
+    const send = $('#send')
+    send.disabled = !q.length
+    send.innerHTML = `${ICON.send} Send to Agent` + (q.length ? ` <span class="n">${q.length}</span>` : '')
+    send.title = q.length ? `Send ${q.length} note${q.length === 1 ? '' : 's'}` : 'Add a note first'
 
     if (panel === 'notes') {
       if (!S.notes.length && !S.messages.length) {
-        body.innerHTML = `<div class="welcome"><b>Point at what should change.</b><ol><li>Press <b>Point</b> (or hold <kbd>Alt</kbd>) and click any element: buttons, inputs, anything.</li><li>Say what should change. The page is saved exactly as you see it.</li><li><b>Send to Claude</b>. Each change comes back as a preview tab; your code doesn't change until you approve.</li></ol></div>`
+        body.innerHTML = `<div class="welcome"><div class="mark">${ICON.target}</div><b>Point at anything</b>Press <b style="display:inline;font-size:inherit">Point</b> or hold <kbd>Alt</kbd>, then click an element and say what should change.</div>`
         return
       }
-      if (queued.length) { body.insertAdjacentHTML('beforeend', '<div class="section-h">Ready to send</div>'); for (const n of queued) body.appendChild(noteCard(n)) }
-      // the conversation: sent notes and Claude's replies, newest first
+      if (q.length) {
+        body.insertAdjacentHTML('beforeend', '<div class="label">Ready to send</div>')
+        for (const n of q) body.appendChild(queuedCard(n))
+      }
+      // the conversation: what was sent and Claude's replies, oldest first like a chat
       const feed = [...S.notes.filter((n) => n.status !== 'queued').map((n) => ({ at: n.sent || n.created, n })), ...S.messages.map((m) => ({ at: m.at, m }))]
-        .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60)
-      if (feed.length) body.insertAdjacentHTML('beforeend', '<div class="section-h">Conversation</div>')
-      for (const f of feed) {
-        if (f.n) { body.appendChild(noteCard(f.n)); continue }
-        const d = document.createElement('div'); d.className = 'msg'
-        d.innerHTML = `<div class="who">Claude · ${esc(when(f.m.at))}</div><div class="note-text"></div>`
-        $('.note-text', d).textContent = f.m.text
-        body.appendChild(d)
+        .sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-60)
+      if (feed.length) {
+        body.insertAdjacentHTML('beforeend', '<div class="label">Conversation</div>')
+        const box = document.createElement('div'); box.className = 'feed'
+        for (const f of feed) {
+          const d = document.createElement('div')
+          if (f.n) {
+            d.className = 'me'
+            d.innerHTML = `${chip(where(f.n), f.n.route || '')}<div class="text"></div><div class="meta">${f.n.status === 'delivered' ? 'Seen' : 'Sent'} · ${esc(ago(f.at))}</div>`
+            $('.text', d).textContent = f.n.note || ''
+            if (!f.n.note) $('.text', d).remove()
+          } else {
+            d.className = 'claude'
+            d.innerHTML = `<div><div class="body"></div><div class="meta">Agent · ${esc(ago(f.at))}</div></div>`
+            $('.body', d).textContent = f.m.text
+          }
+          box.appendChild(d)
+        }
+        body.appendChild(box)
+        if (!q.length) body.scrollTop = body.scrollHeight
       }
       return
     }
     if (panel === 'previews') {
       const list = pending()
-      if (!list.length) { body.innerHTML = '<p class="muted">No previews waiting. Send some notes and Claude will make one per change.</p>'; return }
+      if (!list.length) { body.innerHTML = '<div class="welcome"><b>No previews yet</b>Send some notes. Each change comes back here as a preview to approve.</div>'; return }
       for (const it of list) body.appendChild(previewCard(it))
       return
     }
     if (panel === 'archive') {
-      if (!archive.length) { body.innerHTML = '<p class="muted">Approved, implemented and discarded previews land here.</p>'; return }
+      if (!archive.length) { body.innerHTML = '<div class="welcome"><b>Nothing archived</b>Implemented and discarded previews land here.</div>'; return }
       for (const it of archive.sort((a, b) => String(b.archived || b.updated).localeCompare(String(a.archived || a.updated)))) {
-        const d = document.createElement('div'); d.className = 'card'
-        d.innerHTML = `<div class="h"><span class="chip ${esc(it.status)}">${esc(it.status)}</span><b></b></div><div class="meta">${esc(it.file || it.slug + '.html')} · ${esc(when(it.archived || it.updated))}</div><div class="acts"><a class="btn sm" target="_blank" rel="noopener" href="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}">Open</a></div>`
-        $('b', d).textContent = it.title || it.slug
-        body.appendChild(d)
+        const a = document.createElement('a')
+        a.className = 'row'; a.target = '_blank'; a.rel = 'noopener'
+        a.href = '/__livemark/p/' + encodeURIComponent(it.file || it.slug + '.html')
+        a.title = it.status[0].toUpperCase() + it.status.slice(1)
+        a.innerHTML = `<i class="st ${esc(it.status)}"></i><span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
+        $('.t', a).textContent = it.title || it.slug
+        body.appendChild(a)
       }
       return
     }
@@ -433,28 +551,41 @@
   }
 
   function previewCard(it) {
-    const d = document.createElement('div'); d.className = 'card'
-    const q = S.notes.find((n) => n.status === 'queued' && n.kind === 'action' && n.slug === it.slug)
-    d.innerHTML = `<div class="h"><b></b><span class="sp"></span>${q ? `<span class="chip queued">${esc(q.action)} queued</span>` : ''}</div>
-      <div class="meta">${esc(it.file || it.slug + '.html')}${it.route ? ' · ' + esc(it.route) : ''} · ${esc(when(it.updated))}</div>
-      <button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
-      <ol style="margin:4px 0;padding-left:18px;color:var(--ink-2)"></ol>
-      <label class="f">Change something first</label><textarea placeholder="e.g. a bit more padding; keep the icon"></textarea>
-      <div class="acts"><button type="button" class="btn ok" data-a="approve">Approve</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn danger" data-a="discard">Discard</button></div>`
-    $('b', d).textContent = it.title || it.slug
-    const ol = $('ol', d)
-    for (const n of it.notes || []) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ol.appendChild(li) }
+    const d = document.createElement('div'); d.className = 'pcard'
+    // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
+    const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
+    d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__livemark/p/${encodeURIComponent(it.file || it.slug + '.html')}"></iframe></button>
+      <div class="in"><h3></h3><ul></ul>
+      <textarea hidden placeholder="What should change?"></textarea>
+      <div class="acts"></div></div>`
+    $('h3', d).textContent = it.title || it.slug
+    const ul = $('ul', d)
+    for (const n of (it.notes || []).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ul.appendChild(li) }
     const th = $('.thumb', d), fr = $('iframe', th)
     new ResizeObserver(() => { fr.style.transform = `scale(${th.clientWidth / 1440})` }).observe(th)
     th.onclick = () => show(it.slug)
+    const acts = $('.acts', d)
+    if (answer) {
+      const done = { approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[answer.action] || answer.action
+      const working = { approve: 'Agent is implementing it', modify: 'Agent is updating the preview', discard: 'Agent is archiving it' }[answer.action] || ''
+      acts.innerHTML = `<button type="button" class="btn ${answer.action === 'approve' ? 'ok' : ''}" disabled>${answer.action === 'approve' ? '✓ ' : ''}${esc(done)}</button>
+        <span class="state">${answer.status === 'queued' ? 'Sends with your notes' : esc(working)}</span><span class="sp"></span>
+        ${answer.status === 'queued' ? '<button type="button" class="btn quiet undo">Undo</button>' : ''}`
+      const u = $('.undo', acts)
+      if (u) u.onclick = async () => { await api('notes/' + answer.id, { method: 'DELETE' }); refresh(true) }
+      return d
+    }
+    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard</button>'
     const ta = $('textarea', d)
-    d.querySelector('.acts').onclick = async (e) => {
+    acts.onclick = async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return
-      const action = b.dataset.a, note = ta.value.trim()
-      if (action === 'modify' && !note) { ta.focus(); ta.placeholder = 'Say what to change first'; return }
-      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note }) })
-      toast(`${action[0].toUpperCase() + action.slice(1)} queued · Send to Claude when ready`)
-      refresh()
+      const action = b.dataset.a
+      if (action === 'modify' && ta.hidden) { ta.hidden = false; ta.focus(); b.textContent = 'Send change'; b.classList.add('pri'); return }
+      const note = ta.value.trim()
+      if (action === 'modify' && !note) return ta.focus()
+      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note: action === 'modify' ? note : '' }) })
+      toast({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[action] + ' · sends with your notes')
+      refresh(true)
     }
     return d
   }
@@ -463,12 +594,13 @@
   const shots = []
   function shotForm() {
     const f = document.createElement('form')
-    f.innerHTML = `<p class="muted" style="margin-top:0">For screens the preview can't show: a native window, or a state the app can't reach here.</p>
-      <div class="drop" tabindex="0" role="button" aria-label="Add screenshots: click, drop or paste"><b>Drop, paste or click</b><br><span class="muted" style="font-size:12px">up to 6 images</span></div>
+    f.innerHTML = `<button type="button" class="back">${ICON.back} Notes</button>
+      <div class="drop" tabindex="0" role="button" aria-label="Add screenshots: click, drop or paste">Drop, paste or click to add screenshots<small>For screens the preview can't show · up to 6</small></div>
       <input type="file" accept="image/*" multiple hidden><div class="shots"></div>
-      <label class="f">What should change? <span class="req">*</span></label><textarea name="note"></textarea>
-      <label class="f">Where in the app</label><input type="text" name="where" placeholder="e.g. Settings → Accounts">
-      <div class="acts"><button type="submit" class="btn pri">Add to notes</button><button type="reset" class="btn">Clear</button></div><p class="status"></p>`
+      <div class="field"><label>What should change? <span class="req">*</span></label><textarea name="note"></textarea></div>
+      <div class="field"><label>Where in the app</label><input type="text" name="where" placeholder="e.g. Settings → Accounts"></div>
+      <div class="acts"><button type="submit" class="btn pri">Add to notes</button><button type="reset" class="btn quiet">Clear</button></div><p class="status"></p>`
+    $('.back', f).onclick = () => setPanel('notes')
     const drop = $('.drop', f), file = $('input[type=file]', f), grid = $('.shots', f), st = $('.status', f)
     const draw = () => { grid.innerHTML = ''; shots.forEach((s, i) => { const x = document.createElement('div'); x.innerHTML = '<img alt=""><button type="button" aria-label="Remove">×</button>'; $('img', x).src = s.dataUrl; $('button', x).onclick = () => { shots.splice(i, 1); draw() }; grid.appendChild(x) }) }
     const add = async (files) => {
@@ -485,15 +617,15 @@
     drop.ondragleave = () => drop.classList.remove('over')
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]) }
     f.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.items || [])].filter((x) => x.kind === 'file').map((x) => x.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); add(fs) } })
-    f.onreset = () => { shots.splice(0); draw() }
+    f.onreset = () => { shots.splice(0); draw(); st.textContent = '' }
     f.onsubmit = async (e) => {
       e.preventDefault()
       const note = f.note.value.trim()
       if (!note) { st.textContent = 'Say what should change.'; st.className = 'status err'; f.note.focus(); return }
       try {
         await api('shots', { method: 'POST', body: JSON.stringify({ note, where: f.where.value.trim(), images: shots }) })
-        f.reset(); st.textContent = 'Added to notes. Send to Claude when ready.'; st.className = 'status ok'
-        refresh()
+        f.reset(); toast('Added to notes')
+        setPanel('notes')
       } catch (err) { st.textContent = err.message; st.className = 'status err' }
     }
     draw()
@@ -509,28 +641,27 @@
 
   $('#send').onclick = async () => {
     const r = await api('send', { method: 'POST', body: '{}' })
-    toast(`Sent ${r.sent} note${r.sent === 1 ? '' : 's'} to Claude`)
-    refresh()
+    toast(`Sent ${r.sent} note${r.sent === 1 ? '' : 's'}`)
+    refresh(true)
   }
 
   // ---------- state + live updates ----------
-  async function refresh() {
+  // force: redraw even while something in the panel has focus (after the panel's own action)
+  async function refresh(force) {
     try { S = await api('state') } catch { return }
     if (current !== 'app' && !pending().some((x) => x.slug === current)) show('app')
     drawTabs()
-    if (pop.style.display !== 'block' && !document.activeElement?.closest?.('#pbody')) drawPanel()
-    else updateCounts()
+    const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea,input'))
+    if (force || !busy) drawPanel()
   }
-  function updateCounts() { const keep = panel; const a = document.activeElement; if (a && a.closest('#pbody')) { const q = S.notes.filter((n) => n.status === 'queued').length; $('#c-notes').textContent = q; $('#send').disabled = !q; $('#send-hint').textContent = q ? `${q} note${q === 1 ? '' : 's'} ready` : 'Nothing to send' } else { panel = keep; drawPanel() } }
   const es = new EventSource('/__livemark/api/events')
   es.addEventListener('change', (e) => {
     const files = JSON.parse(e.data).files || []
     refresh()
     if (current !== 'app' && files.some((f) => f === current + '.html')) { frame.src = srcFor(current); toast('Preview updated') }
   })
-  es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt · reloaded') } })
+  es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt') } })
 
-  // the app opens first; a proposal page knows how to switch Before/After when embedded (livemarkView)
   refresh().then(() => show('app'))
 })()
 </script>

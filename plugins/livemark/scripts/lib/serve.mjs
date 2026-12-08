@@ -6,7 +6,8 @@
 // The app and the workspace share one origin, so the workspace reaches into the app's frame directly: nothing is
 // injected into the app. Writes need the per-run token the workspace page carries and a same-origin request.
 import { createHash, randomBytes } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
+import { connect as netConnect } from 'node:net'
 import { createReadStream, existsSync, readFileSync, readdirSync, statSync, watch, writeFileSync } from 'node:fs'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -96,7 +97,49 @@ function pick(body) {
   return o
 }
 
-export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
+/** Which app / serves: the running dev server (proxied, live reload) or the build in .livemark/app/. */
+export function appMode(cfg, wanted) {
+  const mode = wanted || (cfg.source === 'dev' ? 'dev' : 'build')
+  if (mode === 'dev' && !cfg.dev?.url) throw new Error('config.json has no dev.url (the running dev server, e.g. http://localhost:5173)')
+  return mode
+}
+
+/** Passes a request to the dev server. Its frame-blocking headers are dropped: the workspace shows it in a frame. */
+function proxyHttp(req, res, target, onDown) {
+  const t = new URL(target)
+  const headers = { ...req.headers, host: t.host }
+  const up = httpRequest({ hostname: t.hostname, port: t.port || 80, path: req.url, method: req.method, headers }, (r) => {
+    const h = { ...r.headers }
+    delete h['x-frame-options']
+    if (h['content-security-policy']) h['content-security-policy'] = String(h['content-security-policy']).replace(/frame-ancestors[^;]*;?/gi, '')
+    if (h.location && String(h.location).startsWith(t.origin)) h.location = String(h.location).slice(t.origin.length) || '/'
+    res.writeHead(r.statusCode || 502, h)
+    r.pipe(res)
+  })
+  up.on('error', () => { if (!res.headersSent) onDown(); else res.destroy() })
+  req.pipe(up)
+}
+
+/** Passes a WebSocket (the dev server's hot reload) through, byte for byte. */
+function proxyUpgrade(req, socket, head, target) {
+  const t = new URL(target)
+  const up = netConnect(Number(t.port) || 80, t.hostname, () => {
+    const lines = [`${req.method} ${req.url} HTTP/${req.httpVersion}`]
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i]
+      lines.push(`${k}: ${k.toLowerCase() === 'host' ? t.host : req.rawHeaders[i + 1]}`)
+    }
+    up.write(lines.join('\r\n') + '\r\n\r\n')
+    if (head?.length) up.write(head)
+    up.pipe(socket)
+    socket.pipe(up)
+  })
+  up.on('error', () => socket.destroy())
+  socket.on('error', () => up.destroy())
+}
+
+export function startServer(p, cfg, { port = servePort(cfg), mode: wanted } = {}) {
+  const mode = appMode(cfg, wanted)
   const token = randomBytes(16).toString('hex')
   const origins = () => { const n = server.address().port; return [`http://127.0.0.1:${n}`, `http://localhost:${n}`] }
   const clients = new Set()
@@ -117,7 +160,7 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
   })
 
   const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
-    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
+    .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build', mode }).replace(/</g, '\\u003c')};`)
 
   const server = createServer(async (req, res) => {
     try {
@@ -135,8 +178,15 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
         }
         return await api(path.slice('/__livemark'.length), req, res)
       }
+      // the app: the dev server, passed through as it is (its own API calls included)
+      if (mode === 'dev') {
+        return proxyHttp(req, res, cfg.dev.url, () => {
+          if (framed) return waiting(res, `The dev server is not running at ${cfg.dev.url}. This reloads when it is up.`, true)
+          json(res, 502, { error: `the dev server is not running at ${cfg.dev.url}` })
+        })
+      }
       if (write) return json(res, 405, { error: 'read only' })
-      // the app
+      // the app: the build
       if (!existsSync(join(p.app, 'index.html'))) {
         if (framed) return waiting(res, 'No build of the app yet. This reloads when it lands.', true)
         res.writeHead(302, { Location: '/__livemark/' }); return res.end()
@@ -164,7 +214,7 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
     if (path === '/api/state' && req.method === 'GET') {
       // snapshots (not pin captures), newest first: what the stage shows when there is no build
       const snaps = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f)).map((f) => [f, statSync(join(p.snaps, f)).mtimeMs]).sort((a, b) => b[1] - a[1]).map((x) => x[0]) : []
-      return json(res, 200, { ...readState(p), source: cfg.source, hasBuild: existsSync(join(p.app, 'index.html')), snaps })
+      return json(res, 200, { ...readState(p), source: cfg.source, mode, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')), snaps })
     }
     if (path === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -231,6 +281,12 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
     }
     res.writeHead(404); res.end('not found')
   }
+
+  // the dev server's hot reload connects back to this origin
+  server.on('upgrade', (req, socket, head) => {
+    if (mode !== 'dev' || String(req.url).startsWith('/__livemark')) return socket.destroy()
+    proxyUpgrade(req, socket, head, cfg.dev.url)
+  })
 
   return new Promise((resolve, reject) => {
     server.once('error', reject)

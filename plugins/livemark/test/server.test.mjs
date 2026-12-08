@@ -96,7 +96,7 @@ test('server: the app at / with an index fallback, the workspace at /__livemark/
     assert.equal((await fetch(base + '/assets/missing.js')).status, 404)
     assert.notEqual(await (await fetch(base + '/..%2f..%2fconfig.json')).text(), '{}')
     const ws = await (await fetch(base + '/__livemark/')).text()
-    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build"\}/)
+    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build","mode":"build"\}/)
     assert.match(await (await fetch(base + '/__livemark/capture.js')).text(), /async function livemarkCapture\(win\)/)
   } finally {
     server.close()
@@ -118,6 +118,59 @@ test('server: a frame never gets the workspace, and gets a waiting page (not a r
     assert.equal((await fetch(base + '/', { redirect: 'manual' })).status, 302) // a tab still goes to the workspace
   } finally {
     server.close()
+  }
+})
+
+test('dev mode: the app comes from the dev server (writes and hot-reload sockets too), without its frame-blocking headers', async () => {
+  const { createServer } = await import('node:http')
+  const dev = createServer((req, res) => {
+    let body = ''
+    req.on('data', (c) => (body += c))
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/plain', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self'; frame-ancestors 'none'" })
+      res.end(`${req.method} ${req.url} ${req.headers.host} ${body}`)
+    })
+  })
+  dev.on('upgrade', (req, socket) => {
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
+    socket.on('data', (d) => socket.write(d)) // echo
+  })
+  await new Promise((r) => dev.listen(0, '127.0.0.1', r))
+  const devUrl = `http://127.0.0.1:${dev.address().port}`
+  const p = paths(tmp())
+  const server = await startServer(p, { name: 'demo', source: 'dev', dev: { url: devUrl } }, { port: 0 })
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    const r = await fetch(base + '/src/main.tsx?v=1')
+    assert.equal(await r.text(), `GET /src/main.tsx?v=1 ${new URL(devUrl).host} `)
+    assert.equal(r.headers.get('x-frame-options'), null)
+    assert.ok(!/frame-ancestors/.test(r.headers.get('content-security-policy')))
+    assert.equal(await (await fetch(base + '/api/x', { method: 'POST', body: 'hi' })).text(), `POST /api/x ${new URL(devUrl).host} hi`)
+    assert.equal((await (await fetch(base + '/__livemark/api/state')).json()).mode, 'dev')
+    // the hot-reload socket goes through byte for byte
+    const { connect } = await import('node:net')
+    const echoed = await new Promise((resolve, reject) => {
+      const s = connect(server.address().port, '127.0.0.1', () => s.write('GET /?token=t HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n'))
+      let got = ''
+      s.on('data', (d) => {
+        got += d
+        if (got.includes('101') && !got.includes('ping')) s.write('ping')
+        if (got.includes('ping')) { s.destroy(); resolve(got) }
+      })
+      s.on('error', reject)
+    })
+    assert.match(echoed, /101 Switching Protocols[\s\S]*ping/)
+  } finally {
+    server.close()
+    dev.close()
+  }
+  // the dev server down: a frame gets a page that retries
+  const server2 = await startServer(p, { name: 'demo', source: 'dev', dev: { url: 'http://127.0.0.1:1' } }, { port: 0 })
+  try {
+    const r = await fetch(`http://127.0.0.1:${server2.address().port}/`, { headers: { 'sec-fetch-dest': 'iframe' } })
+    assert.match(await r.text(), /dev server is not running/)
+  } finally {
+    server2.close()
   }
 })
 
