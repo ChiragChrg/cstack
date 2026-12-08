@@ -7,7 +7,7 @@
       "name": "livemark",
       "source": "./plugins/livemark",
       "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement.",
-      "version": "0.1.0"
+      "version": "0.2.0"
     }
   ]
 }
