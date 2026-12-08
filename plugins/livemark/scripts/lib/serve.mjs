@@ -52,6 +52,13 @@ const MAX_BODY = 80 * 1024 * 1024
 const newId = (prefix) => prefix + new Date().toISOString().replace(/\D/g, '').slice(2, 14) + randomBytes(2).toString('hex')
 const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 80)
 
+/** What a frame gets instead of the app (no build yet) or the workspace (never nested). */
+function waiting(res, text, retry = false) {
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end('<!doctype html><meta charset="utf-8"><title>Livemark</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#0f1117;color:#aab0c2;font:14px system-ui,sans-serif">' +
+    '<p>' + text.replace(/[<&]/g, '') + '</p>' + (retry ? '<script>setTimeout(() => location.reload(), 2000)</script>' : '') + '</body>')
+}
+
 function sendFile(res, file, extra = {}) {
   res.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', ...extra })
   createReadStream(file).pipe(res)
@@ -99,26 +106,15 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
   ensureDir(p.dir)
   let timer = null
   const changed = new Set()
+  // a build lands whole (see build.mjs) and then writes built.json: that is the one signal to reload the app
+  let appTimer = null
   const watcher = watch(p.dir, (_e, name) => {
-    if (!name || /\.tmp$/.test(name)) return
+    if (!name || /\.tmp$|^app(\.next|\.old)?$/.test(name)) return
+    if (name === 'built.json') { clearTimeout(appTimer); appTimer = setTimeout(() => broadcast('rebuilt', {}), 200); return }
     changed.add(String(name))
     clearTimeout(timer)
     timer = setTimeout(() => { broadcast('change', { files: [...changed] }); changed.clear() }, 120)
   })
-  let appTimer = null
-  let appWatcher = null
-  const watchApp = () => {
-    if (appWatcher || !existsSync(p.app)) return
-    try {
-      appWatcher = watch(p.app, (_e, name) => {
-        if (name !== 'index.html') return
-        clearTimeout(appTimer)
-        appTimer = setTimeout(() => broadcast('rebuilt', {}), 500)
-      })
-    } catch {}
-  }
-  watchApp()
-  const appCheck = setInterval(watchApp, 3000)
 
   const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
     .replace('/*LIVEMARK_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
@@ -129,6 +125,9 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
       const path = decodeURIComponent(url.pathname)
       const write = req.method !== 'GET' && req.method !== 'HEAD'
       if (path === '/__livemark' ) { res.writeHead(302, { Location: '/__livemark/' }); return res.end() }
+      // the workspace is never shown inside a frame (it would show itself, with the app inside, again)
+      const framed = /^i?frame$/.test(String(req.headers['sec-fetch-dest'] || ''))
+      if (framed && (path === '/__livemark/' || path === '/__livemark/index.html')) return waiting(res, 'This is the Livemark workspace: open it in its own tab.')
       if (path.startsWith('/__livemark/')) {
         if (write) {
           const o = req.headers.origin
@@ -138,7 +137,10 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
       }
       if (write) return json(res, 405, { error: 'read only' })
       // the app
-      if (!existsSync(join(p.app, 'index.html'))) { res.writeHead(302, { Location: '/__livemark/' }); return res.end() }
+      if (!existsSync(join(p.app, 'index.html'))) {
+        if (framed) return waiting(res, 'No build of the app yet. This reloads when it lands.', true)
+        res.writeHead(302, { Location: '/__livemark/' }); return res.end()
+      }
       let f = inside(p.app, path)
       if (f && existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html')
       if (f && existsSync(f)) return sendFile(res, f)
@@ -233,7 +235,7 @@ export function startServer(p, cfg, { port = servePort(cfg) } = {}) {
   return new Promise((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, '127.0.0.1', () => {
-      server.on('close', () => { watcher.close(); appWatcher?.close(); clearInterval(appCheck); for (const c of clients) c.end() })
+      server.on('close', () => { watcher.close(); clearTimeout(appTimer); clearTimeout(timer); for (const c of clients) c.end() })
       resolve(server)
     })
   })

@@ -143,6 +143,10 @@
 <script>
 /*LIVEMARK_BOOT*/
 (() => {
+  // never inside a frame (the workspace inside its own app frame shows itself again, and again)
+  let framed = true
+  try { framed = window.top !== window } catch {}
+  if (framed) { document.body.innerHTML = '<p style="margin:auto;color:var(--ink-3)">This is the Livemark workspace: open it in its own tab.</p>'; return }
   const LM = window.__LM || {}
   const $ = (s, r = document) => r.querySelector(s)
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])

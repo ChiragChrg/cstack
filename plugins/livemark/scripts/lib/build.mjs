@@ -14,10 +14,12 @@ export function runBuild(p, cfg, { quiet = false } = {}) {
   const b = cfg.build
   if (!b) throw new Error('config.json has no "build": this app is reviewed through snapshots or screenshots')
   const cwd = resolve(p.root, b.cwd || '.')
-  const out = p.app
+  // build beside app/ and swap it in whole: a build that empties its folder first (vite --emptyOutDir) must never
+  // leave the open workspace without an app
+  const out = p.app + '.next'
+  rmSync(out, { recursive: true, force: true })
 
   if (b.copy) {
-    rmSync(out, { recursive: true, force: true })
     cpSync(cwd, out, { recursive: true, filter: (src) => !/[\\/](node_modules|\.git|\.livemark)([\\/]|$)/.test(src) })
   } else {
     const env = { ...process.env }
@@ -41,5 +43,24 @@ export function runBuild(p, cfg, { quiet = false } = {}) {
   const html = readFileSync(index, 'utf8')
   const clean = stripCsp(html)
   if (clean !== html) writeFileSync(index, clean)
-  return index
+  swapIn(out, p.app)
+  writeFileSync(join(p.dir, 'built.json'), JSON.stringify({ at: new Date().toISOString() }) + '\n')
+  return join(p.app, 'index.html')
+}
+
+/** next → app, keeping app until next is in place. Windows refuses a rename while a file is open: retry briefly. */
+function swapIn(next, app) {
+  const old = app + '.old'
+  const retry = (fn) => {
+    for (let i = 0; ; i++) {
+      try { return fn() } catch (e) {
+        if (i >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+      }
+    }
+  }
+  rmSync(old, { recursive: true, force: true })
+  if (existsSync(app)) retry(() => renameSync(app, old))
+  retry(() => renameSync(next, app))
+  rmSync(old, { recursive: true, force: true })
 }

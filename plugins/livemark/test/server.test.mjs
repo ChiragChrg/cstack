@@ -103,6 +103,38 @@ test('server: the app at / with an index fallback, the workspace at /__livemark/
   }
 })
 
+test('server: a frame never gets the workspace, and gets a waiting page (not a redirect to it) while there is no build', async () => {
+  const p = paths(tmp())
+  const server = await startServer(p, { name: 'demo' }, { port: 0 })
+  const base = `http://127.0.0.1:${server.address().port}`
+  const frame = { headers: { 'sec-fetch-dest': 'iframe' }, redirect: 'manual' }
+  try {
+    const ws = await (await fetch(base + '/__livemark/', frame)).text()
+    assert.ok(!ws.includes('__LM'))
+    assert.match(ws, /open it in its own tab/)
+    const r = await fetch(base + '/', frame)
+    assert.equal(r.status, 200)
+    assert.match(await r.text(), /No build of the app yet/)
+    assert.equal((await fetch(base + '/', { redirect: 'manual' })).status, 302) // a tab still goes to the workspace
+  } finally {
+    server.close()
+  }
+})
+
+test('build lands whole: built beside app/, swapped in, then built.json', async () => {
+  const { runBuild } = await import('../scripts/lib/build.mjs')
+  const root = tmp()
+  mkdirSync(join(root, 'site'))
+  const p = paths(root)
+  for (const v of ['one', 'two']) {
+    writeFileSync(join(root, 'site', 'index.html'), `<!doctype html><title>${v}</title>`)
+    runBuild(p, { build: { cwd: 'site', copy: true } }, { quiet: true })
+    assert.match(readFileSync(join(p.app, 'index.html'), 'utf8'), new RegExp(v))
+  }
+  assert.ok(!existsSync(p.app + '.next') && !existsSync(p.app + '.old'))
+  assert.ok(existsSync(join(p.dir, 'built.json')))
+})
+
 test('server: writes need the token and the same origin; a pin saves its page; send marks the queue sent', async () => {
   const { p, server, base, token, post } = await serve()
   try {
