@@ -244,6 +244,16 @@ test('server: writes need the token and the same origin; a pin saves its page; s
     assert.equal(area.elements.length, 12)
     assert.deepEqual(Object.keys(area.elements[0]), ['selector', 'tag', 'text'])
     assert.equal(area.elements[0].text.length, 80)
+    // images on a pin: saved as files (4 at most, images only), the note keeps their paths
+    const png = 'data:image/png;base64,' + Buffer.from('png').toString('base64')
+    const imgs = [{ name: 'Ref 1', dataUrl: png }, { name: 'x', dataUrl: 'data:text/html;base64,PGI+' }, ...Array.from({ length: 5 }, () => ({ name: 'more', dataUrl: png }))]
+    const withImgs = await (await post('notes', { kind: 'pin', note: 'like this', tag: 'div', images: imgs })).json()
+    assert.equal(withImgs.images.length, 3) // the first 4 sent, the html one refused
+    assert.match(withImgs.images[0], /^\.pinpoint\/shots\/n[0-9a-f]+-1-ref-1\.png$/)
+    assert.equal(readFileSync(join(p.dir, '..', withImgs.images[0]), 'utf8'), 'png')
+    assert.equal((await (await post('notes', { kind: 'action', action: 'approve', slug: 'b', images: imgs })).json()).images, undefined)
+    for (const n of [withImgs]) await fetch(`${base}/__pinpoint/api/notes/${n.id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })
+    await fetch(`${base}/__pinpoint/api/notes/${readState(p).notes.find((n) => n.slug === 'b').id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })
     await fetch(`${base}/__pinpoint/api/notes/${area.id}`, { method: 'DELETE', headers: { 'x-pinpoint': token, origin: base } })
     const sent = await (await post('send', {})).json()
     assert.equal(sent.sent, 2)

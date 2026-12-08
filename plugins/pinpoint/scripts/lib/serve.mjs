@@ -191,9 +191,24 @@ export const devUp = (cfg) => new Promise((resolve) => {
 /** Where Capture looks by default: the last URL and debugging port used (an old snapshot.cdpPort counts as one). */
 export const captureDefaults = (cfg) => ({ url: cfg.capture?.url || null, port: cfg.capture?.port || cfg.snapshot?.cdpPort || null })
 const CAPTURES_KEPT = 12
+const NOTE_IMAGES = 4
+
+/** Images sent as data URLs (png, jpeg, webp), saved in .pinpoint/shots/; the note keeps only their paths. */
+function saveImagesIn(p, id, list, max = 6) {
+  const out = []
+  for (const [i, img] of (Array.isArray(list) ? list : []).slice(0, max).entries()) {
+    const mm = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(img?.dataUrl || ''))
+    if (!mm) continue
+    const name = `${id}-${i + 1}-${safeName(img.name) || 'shot'}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`
+    writeFileSync(join(ensureDir(p.shots), name), Buffer.from(mm[2], 'base64'))
+    out.push(`.pinpoint/shots/${name}`)
+  }
+  return out
+}
 
 export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, startDev = true } = {}) {
   const mode = appMode(cfg, wanted)
+  const saveImages = (id, list, max) => saveImagesIn(p, id, list, max)
   // the dev server this server started (when none was running), stopped with it; its output goes to .pinpoint/dev.log
   let devChild = null
   async function ensureDev() {
@@ -316,7 +331,9 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
         snapshot = `pin-${id}.html`
         writeFileSync(join(p.snaps, snapshot), body.capture)
       }
-      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}) }
+      // images the person attached to the note (pasted, dropped or picked in its popup)
+      const images = body.kind === 'action' ? [] : saveImages(id, body.images, NOTE_IMAGES)
+      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}), ...(images.length ? { images } : {}) }
       updateState(p, (s) => {
         // one queued answer per preview: a changed mind replaces it
         if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
@@ -340,14 +357,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     if (path === '/api/shots' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req))
       const id = newId('s')
-      const images = []
-      for (const [i, img] of (Array.isArray(body.images) ? body.images : []).slice(0, 6).entries()) {
-        const mm = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(img.dataUrl || ''))
-        if (!mm) continue
-        const name = `${id}-${i + 1}-${safeName(img.name) || 'shot'}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`
-        writeFileSync(join(ensureDir(p.shots), name), Buffer.from(mm[2], 'base64'))
-        images.push(`.pinpoint/shots/${name}`)
-      }
+      const images = saveImages(id, body.images)
       const note = { id, status: 'queued', created: new Date().toISOString(), kind: 'shot', note: String(body.note || '').slice(0, 4000), where: String(body.where || '').slice(0, 200), images }
       updateState(p, (s) => { s.notes.push(note) })
       return json(res, 200, note)
