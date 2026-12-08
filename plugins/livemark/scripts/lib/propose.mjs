@@ -92,13 +92,14 @@ export async function propose(p, cfg, opt) {
   const slug = opt.slug && opt.slug !== true ? String(opt.slug) : uniqueSlug(title, takenSlugs(p, s))
   const file = join(ensureDir(p.dir), `${slug}.html`)
   if (existsSync(file) && !opt.force) throw new Error(`${slug}.html exists: edit it (a revision), or pass --force to start it over`)
-  let base = opt.from && opt.from !== true ? resolveFrom(p, String(opt.from)) : null
-  if (!base) {
-    const { snapshot } = await import('./snapshot.mjs')
-    base = await snapshot(p, cfg, opt.from && opt.from !== true ? String(opt.from) : opt.route || '/', {})
-  }
+  const { snapshot, isRouteLike, unmangleRoute } = await import('./snapshot.mjs')
+  const from = opt.from && opt.from !== true ? String(opt.from) : null
+  // --from is a captured page (a file), or a route/URL to snapshot now; a file that is not there is an error
+  let base = from && !isRouteLike(from) ? resolveFrom(p, from) : null
+  if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .lavish/livemark-snaps/, .lavish/livemark/, the repo): pass a captured file, or a route like "#/settings"`)
+  if (!base) base = await snapshot(p, cfg, from || (opt.route && opt.route !== true ? String(opt.route) : '/'), {})
   const notes = parseNotes(opt.notes)
-  const route = opt.route && opt.route !== true ? String(opt.route) : /<meta name="livemark-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
+  const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="livemark-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
   const meta = { slug, title, route, notes, from: base.replace(p.root, '').replace(/\\/g, '/').replace(/^\//, ''), created: new Date().toISOString() }
   writeFileSync(file, proposalHtml(readFileSync(base, 'utf8'), meta))
   upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending' })

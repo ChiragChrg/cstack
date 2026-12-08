@@ -40,6 +40,7 @@ test('propose writes <slug>.html flat in .lavish/livemark and a pending item; re
   assert.equal(it.status, 'pending')
   assert.deepEqual(it.notes, [{ note: 'smaller' }])
   await assert.rejects(propose(p, {}, { title: 'x', slug: 'sidebar-compact-nav', from: 'snap-home.html' }), /exists/)
+  await assert.rejects(propose(p, {}, { title: 'y', from: 'snap-missing.html' }), /no page/)
   const r2 = await propose(p, {}, { title: 'Sidebar: compact nav', from: 'snap-home.html' })
   assert.equal(r2.slug, 'sidebar-compact-nav-2')
 })
@@ -58,6 +59,9 @@ test('routes: hash for the build, paths for a server, Git Bash mangling undone',
   assert.equal(unmangleRoute('C:/Program Files/Git/settings'), '/settings')
   assert.equal(unmangleRoute('C:/Program Files/Git/'), '/')
   assert.equal(unmangleRoute('#/x'), '#/x')
+  assert.equal(unmangleRoute('#C:/Program Files/Git/settings'), '#/settings')
+  assert.equal(unmangleRoute('#C:/Program Files/Git/'), '#/')
+  assert.equal(unmangleRoute('X:/'), '/x')
   assert.equal(snapshotName('/'), 'snap-home.html')
   assert.equal(snapshotName('#/projects/42'), 'snap-projects-42.html')
 })
@@ -83,4 +87,37 @@ test('asset server: CORS on files; snapshot upload needs the token and lands in 
   } finally {
     server.close()
   }
+})
+
+test('extract saves JSON-escaped data-URL images and never returns their data', async () => {
+  const { extract } = await import('../scripts/lib/extract.mjs')
+  const p = paths(tmp())
+  const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')
+  const poll = `prompts: "...{\\"images\\":[{\\"name\\":\\"Sidebar shot\\",\\"dataUrl\\":\\"data:image/png;base64,${png.replace(/\//g, '\/')}\\"}]}"`
+  const f = join(tmp(), 'poll.txt')
+  writeFileSync(f, poll)
+  const r = extract(p, f, 'S1')
+  assert.equal(r.saved.length, 1)
+  assert.match(r.saved[0], /S1-1-Sidebar-shot\.png$/)
+  assert.deepEqual(readFileSync(r.saved[0]).subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'))
+  assert.ok(!r.text.includes(png.slice(0, 6)))
+  assert.match(r.text, /<image>/)
+})
+
+test('each repo gets its own port, and a server only counts as running for the app/ it serves', async () => {
+  const { portFor, isServing } = await import('../scripts/lib/serve.mjs')
+  const a = portFor('D:/work/one'), b = portFor('D:/work/two')
+  assert.ok(a >= 47300 && a < 47900 && b >= 47300 && b < 47900)
+  assert.equal(portFor('D:/Work/One'), a)
+  const p = paths(tmp()), q = paths(tmp())
+  mkdirSync(p.app, { recursive: true })
+  const server = await startServer(p.app, 0)
+  const cfg = { serve: { port: server.address().port } }
+  try {
+    assert.equal(await isServing(cfg, p.app), 'mine')
+    assert.equal(await isServing(cfg, q.app), 'other')
+  } finally {
+    server.close()
+  }
+  assert.equal(await isServing(cfg, p.app), false)
 })

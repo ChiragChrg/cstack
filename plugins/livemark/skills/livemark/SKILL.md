@@ -30,7 +30,9 @@ repo. Lavish: `npx -y lavish-axi …` (when its output suggests `lavish-axi …`
 2. Get the app into the browser, by `config.source`:
    - **build** (interactive; the frontend without its backend, so mock data or empty states): `$LM build`, then
      `$LM serve` **in the background, kept running** (it serves `app/` with CORS: Lavish's sandboxed frame cannot load
-     the app's JS from Lavish itself, and it receives the pinned pages). Open `npx -y lavish-axi .lavish/livemark/app/index.html`.
+     the app's JS from Lavish itself, and it receives the pinned pages). Each repo has its own port
+     (`config.serve.port`); if `serve` says the port is used by something else, pick another there, `build`, `serve`.
+     Open `npx -y lavish-axi .lavish/livemark/app/index.html`. After any `build`, Lavish reloads the app by itself.
    - **snapshot** (real data, not clickable): the app runs at `config.snapshot.url`, or a desktop web view is started
      with a debugging port = `config.snapshot.cdpPort` (WebView2: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`;
      Electron: `--remote-debugging-port=9222`). `$LM snapshot <route>` (or `current` for what the window shows now),
@@ -41,7 +43,8 @@ repo. Lavish: `npx -y lavish-axi …` (when its output suggests `lavish-axi …`
    inputs, disabled controls too) for a Livemark pin; Lavish's own annotate mode works on text and plain elements;
    **Ctrl+I** switches between annotating and using the app.
 
-Routes: pass hash routes as `#/path` (Git Bash rewrites a bare `/path` argument; the CLI undoes that, but `#/` is safer).
+Routes: `#/path` for hash routes, `/path` for a server's paths, `current` for what a live window shows. Git Bash
+rewrites path-like arguments (`/x`, `#/x`); the CLI undoes that.
 
 ## 2. Notes arrive (tag `livemark-pin`, or a Lavish element/text annotation)
 A pin's data: `page` (the file it was made on), `selector`, `tag`, `text`, `route`, `html` (excerpt), `rect`, `note`,

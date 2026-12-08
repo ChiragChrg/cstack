@@ -2,12 +2,23 @@
 // Why: Lavish shows the page in a sandboxed frame with no origin and its server sends no CORS headers, so the
 // browser refuses the app's JS modules from it. index.html (served by Lavish, so it can be annotated) loads its
 // scripts and styles from here instead; module chunks, CSS url()s and fonts then resolve here too.
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { withPin } from './inject.mjs'
 import { extname, join, normalize, sep } from 'node:path'
 
 export const DEFAULT_PORT = 47390
+
+/** A port of its own for each repo (47300-47899), so two repos never serve each other's app. Saved in config.serve.port. */
+export function portFor(root) {
+  const h = createHash('sha1').update(normalize(root).toLowerCase()).digest()
+  return 47300 + (h.readUInt16BE(0) % 600)
+}
+/** What /__livemark answers: which app/ folder this server serves, without telling a web page the path. */
+export function serverId(appDir) {
+  return 'livemark ' + createHash('sha1').update(normalize(appDir).toLowerCase()).digest('hex').slice(0, 12)
+}
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -24,10 +35,12 @@ export function serveOrigin(cfg) {
   return `http://127.0.0.1:${servePort(cfg)}`
 }
 
-export async function isServing(cfg) {
+/** 'mine' = serving this repo's app/; 'other' = the port is taken by something else; false = free. */
+export async function isServing(cfg, appDir) {
   try {
     const r = await fetch(serveOrigin(cfg) + '/__livemark', { signal: AbortSignal.timeout(800) })
-    return r.ok
+    if (!r.ok) return 'other'
+    return !appDir || (await r.text()) === serverId(appDir) ? 'mine' : 'other'
   } catch {
     return false
   }
@@ -45,7 +58,7 @@ export function startServer(root, port, { tokenFile, snapsDir } = {}) {
     const url = new URL(req.url, 'http://x')
     if (url.pathname === '/__livemark') {
       res.writeHead(200, { ...cors, 'Content-Type': 'text/plain' })
-      return res.end('livemark')
+      return res.end(serverId(root))
     }
     // the pin posts the page as it was when pinned: written to .lavish/livemark-snaps/snap-<name>.html (token-checked, size-capped)
     if (url.pathname === '/__livemark/snapshot' && req.method === 'POST') return saveSnapshot(req, res, url, cors)

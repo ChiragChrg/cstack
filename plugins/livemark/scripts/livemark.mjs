@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { ensureDir, ensureIgnored, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, upsertItem, writeConfig, writeState } from './lib/core.mjs'
 import { detect } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
-import { isServing, servePort, startServer } from './lib/serve.mjs'
+import { isServing, portFor, servePort, startServer } from './lib/serve.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const TEMPLATES = join(HERE, '..', 'templates')
@@ -16,8 +16,10 @@ const USAGE = `livemark <command> [options]   (run inside the app's repo; --repo
 
   init [--force]                     detect the app, write .lavish/livemark/config.json + review.html, keep .lavish/ out of git
   build                              build the app into .lavish/livemark/app/ (the interactive preview)
-  serve                              serve app/ with CORS on 127.0.0.1:47390 (config serve.port); keep it running
-  snapshot <route|url> [--out f]     save one page of the app as a self-contained HTML file (.lavish/livemark-snaps/snap-<route>.html)
+  serve                              serve app/ with CORS on 127.0.0.1:<config serve.port, one per repo>; keep it running
+  snapshot <#route|url|current> [--live] [--out f]
+                                     save one page as a self-contained HTML file in .lavish/livemark-snaps/
+                                     (--live: the running app / a window on config.snapshot.cdpPort; current = as it is)
   propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r]
                                      make <slug>.html: the page as it is (Before) + an editable copy (After)
   slug <title>                       print the free slug for a title
@@ -69,6 +71,9 @@ async function main() {
       if (fresh) {
         cfg = detect(p.root)
         writeConfig(p, cfg)
+      } else if (!cfg.serve?.port) {
+        cfg.serve = { ...cfg.serve, port: portFor(p.root) }
+        writeConfig(p, cfg)
       }
       copyReview(p)
       const st = readState(p)
@@ -83,14 +88,17 @@ async function main() {
       const cfg = need(p)
       const index = runBuild(p, cfg)
       console.log(`preview: ${rel(index)}`)
-      if (!(await isServing(cfg))) console.log(`assets server is not running: start "livemark serve" (in the background) before opening the preview`)
+      const st = await isServing(cfg, p.app)
+      if (st !== 'mine') console.log(st === 'other' ? `port ${servePort(cfg)} is used by something else: set another serve.port in .lavish/livemark/config.json, build again, then serve` : `assets server is not running: start "livemark serve" (in the background) before opening the preview`)
       return
     }
 
     case 'serve': {
       const cfg = need(p)
       const port = servePort(cfg)
-      if (await isServing(cfg)) return console.log(`already serving ${rel(p.app)} on http://127.0.0.1:${port}`)
+      const st = await isServing(cfg, p.app)
+      if (st === 'mine') return console.log(`already serving ${rel(p.app)} on http://127.0.0.1:${port}`)
+      if (st === 'other') throw new Error(`port ${port} is used by something else: set another serve.port in .lavish/livemark/config.json, then build and serve again`)
       ensureDir(p.app)
       await startServer(p.app, port, { tokenFile: p.token, snapsDir: p.snaps })
       console.log(`serving ${rel(p.app)} on http://127.0.0.1:${port} (CORS on; stop with Ctrl+C)`)

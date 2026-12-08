@@ -3,6 +3,7 @@
 // config.json the person confirms; anything unusual is fixed in that file, never here.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, basename } from 'node:path'
+import { portFor } from './serve.mjs'
 
 const CANDIDATE_DIRS = ['.', 'frontend', 'web', 'app', 'client', 'ui', 'site', 'www']
 
@@ -52,6 +53,7 @@ export function detect(root) {
     build: null, // { cwd, cmd, env? }   cmd/env may use {out}
     snapshot: { url: null, cdpPort: null, routes: ['/'] },
     verify: null,
+    serve: { port: portFor(root) },
     notes: [],
   }
   // a desktop shell around a web view: snapshot its real window through the debugging port

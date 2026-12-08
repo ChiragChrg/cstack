@@ -110,11 +110,21 @@ async function pageTarget(port, prefer) {
   return (prefer && pages.find((t) => t.url.startsWith(prefer))) || pages[0]
 }
 
-/** Git Bash (MSYS) turns an argument like "/settings" into "C:/Program Files/Git/settings": undo that. */
+/** Git Bash (MSYS) rewrites path-like arguments: "/settings" → "C:/Program Files/Git/settings",
+ *  "#/settings" → "#C:/Program Files/Git/settings", "/x" → "X:/". Undo that. */
 export function unmangleRoute(route) {
-  const m = /^[A-Za-z]:[\\/](?:.*[\\/])?Git(?:[\\/](.*))?$/i.exec(String(route || ''))
-  return m ? '/' + (m[1] || '').replace(/\\/g, '/') : route
+  const s = String(route || '')
+  const hash = s.startsWith('#') ? '#' : ''
+  const r = hash ? s.slice(1) : s
+  const git = /^[A-Za-z]:[\\/](?:.*[\\/])?Git(?:[\\/](.*))?$/i.exec(r)
+  if (git) return hash + '/' + (git[1] || '').replace(/\\/g, '/')
+  const drive = /^([A-Za-z]):[\\/]?$/.exec(r)
+  if (drive) return hash + '/' + drive[1].toLowerCase()
+  return s
 }
+
+/** True when an argument names a route or URL (not a file). */
+export const isRouteLike = (s) => /^(#|\/|https?:\/\/|current$)/.test(unmangleRoute(String(s || '')))
 
 /** Where a route lives: the build's index.html (hash routes) or the running app's URL. */
 export function targetUrl(base, route, { hash }) {
@@ -148,7 +158,7 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
       url = targetUrl(cfg.snapshot.url, route, { hash: false })
     } else {
       if (!existsSync(join(p.app, 'index.html'))) throw new Error('no build yet: run "livemark build" first')
-      if (!(await isServing(cfg))) server = await startServer(p.app, servePort(cfg), { tokenFile: p.token, snapsDir: p.snaps })
+      if ((await isServing(cfg, p.app)) !== 'mine') server = await startServer(p.app, servePort(cfg), { tokenFile: p.token, snapsDir: p.snaps })
       url = targetUrl(serveOrigin(cfg) + '/index.html', route, { hash: true })
     }
     browser = await launchHeadless(width, height)
@@ -182,7 +192,7 @@ export async function snapshot(p, cfg, rawRoute, { out, wait = 1200, width = 144
     await cdp.evaluate(captureSource() + '\n;true')
     const html = await cdp.evaluate('window.__livemarkCapture()')
     if (!html || html.length < 100) throw new Error('the page came back empty')
-    const file = out ? (isAbsolute(out) ? out : join(p.dir, out)) : join(ensureDir(p.snaps), snapshotName(route))
+    const file = out ? (isAbsolute(out) ? out : join(ensureDir(p.snaps), out)) : join(ensureDir(p.snaps), snapshotName(route))
     writeFileSync(file, withPin(html))
     return file
   } finally {
