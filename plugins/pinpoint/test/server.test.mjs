@@ -113,6 +113,23 @@ test('propose writes a small preview: the Before and res/ beside it, and says wh
   assert.match(cli, /pinned element\(s\) at line \d+/)
 })
 
+test('propose --ids takes the notes and their captured page from state: nothing is retyped', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  writeFileSync(join(p.snaps, 'pin-n7.html'), PAGE)
+  updateState(p, (s) => {
+    s.notes.push({ id: 'n7', status: 'delivered', delivered: 'x', kind: 'pin', route: '#/projects', selector: '#root > button', tag: 'button', text: 'Go', note: 'make it quieter', snapshot: '.pinpoint/snaps/pin-n7.html', images: ['.pinpoint/shots/a.png'] })
+    s.notes.push({ id: 'n8', status: 'delivered', kind: 'pin', note: 'and smaller' })
+  })
+  const r = await propose(p, {}, { title: 'Go: quieter', ids: 'n7, n8' })
+  const it = readState(p).items.find((x) => x.slug === r.slug)
+  assert.equal(it.route, '#/projects')
+  assert.equal(it.from, '.pinpoint/snaps/pin-n7.html')
+  assert.deepEqual(it.notes.map((n) => [n.id, n.note, n.status]), [['n7', 'make it quieter', undefined], ['n8', 'and smaller', undefined]])
+  assert.deepEqual(it.notes[0].images, ['.pinpoint/shots/a.png'])
+  await assert.rejects(propose(p, {}, { title: 'x', ids: 'n9' }), /no note "n9"/)
+})
+
 test('variants: one file per variant with the labels written for the note; approve one, discard one, the last discards all', async () => {
   const p = paths(tmp())
   mkdirSync(p.snaps, { recursive: true })

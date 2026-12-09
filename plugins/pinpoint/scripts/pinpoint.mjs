@@ -29,9 +29,10 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
   snapshot <#route|url|current> [--live] [--out f]
                                      save one page as a self-contained HTML file in .pinpoint/snaps/
                                      (--live: the running app / whatever listens on config.capture.port; current = as it is)
-  propose --title <t> [--from <file|route>] [--slug s] [--notes <json|text>] [--route r] [--force]
+  propose --title <t> [--ids <id,id>] [--from <file|route>] [--slug s] [--notes <json|text>] [--route r] [--force]
           [--variants <2-4> --labels "<one|two|three>"]
                                      make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After);
+                                     --ids takes the notes (and their captured page) from wait's output by id;
                                      with --variants, one file per variant (<slug>.html, <slug>.b.html, …), each labelled
                                      prints the After's line range and the pinned element's line
   excerpt <slug> [--variant <id>] [--find <text>] [--context <n>]

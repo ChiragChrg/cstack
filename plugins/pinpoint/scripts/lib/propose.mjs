@@ -221,6 +221,16 @@ export function exportHtml(p, html) {
   return html
 }
 
+/** --ids "n1,n2": those notes from state, with what a preview needs to remember of them (not their status). */
+export function notesById(s, ids) {
+  return String(ids).split(/[\s,]+/).filter(Boolean).map((id) => {
+    const n = s.notes.find((x) => x.id === id)
+    if (!n) throw new Error(`no note "${id}" (the ids are in wait's output: "(id …)")`)
+    const { status, delivered, created, ...keep } = n
+    return keep
+  })
+}
+
 /** Variants of one preview: ids a, b, c, d; A is <slug>.html, the others <slug>.<id>.html. */
 export const VARIANT_IDS = ['a', 'b', 'c', 'd']
 export const variantFile = (slug, id) => (id === 'a' ? `${slug}.html` : `${slug}.${id}.html`)
@@ -248,13 +258,14 @@ export async function propose(p, cfg, opt) {
   const file = join(ensureDir(p.dir), `${slug}.html`)
   if (existsSync(file) && !opt.force) throw new Error(`${slug}.html exists: edit it (a revision), or pass --force to start it over`)
   const { snapshot, isRouteLike, unmangleRoute } = await import('./snapshot.mjs')
-  const from = opt.from && opt.from !== true ? String(opt.from) : null
+  // --ids: the notes as the person sent them (from state), so nothing is retyped; their captured page is the base
+  const notes = opt.ids && opt.ids !== true ? notesById(s, opt.ids) : parseNotes(opt.notes)
+  const from = opt.from && opt.from !== true ? String(opt.from) : notes.find((n) => n.snapshot)?.snapshot || null
   // --from is a captured page (a file), or a route/URL to snapshot now; a file that is not there is an error
   let base = from && !isRouteLike(from) ? resolveFrom(p, from) : null
   if (from && !isRouteLike(from) && !base) throw new Error(`no page "${from}" (looked in .pinpoint/snaps/, .pinpoint/, the repo): pass a captured file, or a route like "#/settings"`)
   if (!base) base = await snapshot(p, cfg, from || (opt.route && opt.route !== true ? String(opt.route) : '/'), {})
-  const notes = parseNotes(opt.notes)
-  const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : /<meta name="pinpoint-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
+  const route = opt.route && opt.route !== true ? unmangleRoute(String(opt.route)) : notes.find((n) => n.route)?.route || /<meta name="pinpoint-route" content="([^"]*)"/.exec(readFileSync(base, 'utf8'))?.[1] || '/'
   const meta = { slug, title, route, notes, from: base.replace(p.root, '').replace(/\\/g, '/').replace(/^\//, ''), created: new Date().toISOString() }
   const page = readFileSync(base, 'utf8')
   // one file per variant, each a whole proposal from the same Before; one Before file and one res/ for all of them
