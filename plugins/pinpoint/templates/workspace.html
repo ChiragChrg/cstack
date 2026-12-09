@@ -85,9 +85,7 @@
   .point { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--raise); border-radius: 8px; height: 32px; padding: 0 8px 0 10px; font-weight: 600; line-height: 1 }
   .point:hover { border-color: var(--ink-3) }
   .point .ico { display: block }
-  .point kbd { display: inline-flex; align-items: center; height: 18px; font: 500 10px/1 var(--mono); color: var(--ink-3); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px }
   .point[aria-pressed=true] { background: var(--pin); border-color: var(--pin); color: var(--pin-ink) }
-  .point[aria-pressed=true] kbd { color: var(--pin-ink); border-color: rgba(0, 0, 0, .25) }
 
   /* ── stage ── */
   .main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0 }
@@ -332,7 +330,7 @@
   <span class="divider"></span>
   <button type="button" class="point" id="point" aria-pressed="false" title="Click an element to add a note">
     <i data-icon="pointer"></i>
-    Point <kbd>Alt</kbd>
+    Point
   </button>
 </header>
 
@@ -450,7 +448,7 @@
   let S = { items: [], notes: [], messages: [] }
   let current = 'app' // 'app' or a preview slug
   let panel = 'notes'
-  let pointing = false, altDown = false
+  let pointing = false
 
   const toast = (t, ms) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), ms || 2200) }
   if (LM.app) { document.title = 'Pinpoint · ' + LM.app; $('#logo-title').textContent = 'Pinpoint · ' + LM.app }
@@ -612,12 +610,13 @@
   // ---------- pointing: highlight, pin, capture (the frame is same-origin: we reach into it) ----------
   const PICK = 'button,a[href],input,select,textarea,summary,label,[role=button],[role=tab],[role=menuitem],[role=option],[role=switch],[role=checkbox],[role=link]'
   let target = null
-  const active = () => pointing || altDown
+  const active = () => pointing
   const popOpen = () => pop.style.display === 'block'
   function setPointing(on) {
     pointing = on
     $('#point').setAttribute('aria-pressed', String(on))
     stage.classList.toggle('pointing', on)
+    shield()
     if (!on && !popOpen()) hideHl()
   }
   $('#point').onclick = () => setPointing(!pointing)
@@ -792,10 +791,25 @@
     try { w = frame.contentWindow; d = frame.contentDocument } catch { return }
     if (!d || d.__pinpoint) return
     d.__pinpoint = true
+    // an iframe in the page is its own window: our listeners never hear a click inside it. While pointing, the pointer
+    // passes through it (the shield below) and under() names the iframe it was over, so the note is about that iframe.
+    const st = d.createElement('style')
+    st.setAttribute('data-pinpoint-ui', '')
+    st.id = 'pinpoint-shield'
+    st.textContent = 'iframe, frame, embed, object { pointer-events: none !important }'
+    ;(d.head || d.documentElement).appendChild(st)
+    shield()
     // a click picks one element; a drag draws a box around an area
     let drag = null
+    const under = (e) => {
+      const el = e.target.nodeType === 1 ? e.target : e.target.parentElement
+      if (!el) return null
+      // the pointer fell through an iframe onto its ancestor: the topmost iframe inside el under the pointer is the target
+      const inside = (x) => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom }
+      return [...el.querySelectorAll('iframe, frame, embed, object')].reverse().find(inside) || pick(el)
+    }
     const swallow = (e) => {
-      if (!(active() || e.altKey)) return
+      if (!active()) return
       if (e.button !== undefined && e.button !== 0) return
       e.preventDefault(); e.stopImmediatePropagation()
       if (e.type === 'pointerdown') drag = { x: e.clientX, y: e.clientY, on: false }
@@ -808,7 +822,7 @@
           const { elements, container } = inBox(d, b)
           return openPop(container, { rect: b, elements })
         }
-        openPop(pick(e.target.nodeType === 1 ? e.target : e.target.parentElement))
+        openPop(under(e))
       }
     }
     for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu', 'dragstart', 'selectstart']) w.addEventListener(t, swallow, true)
@@ -818,18 +832,19 @@
       if (drag.on) { e.preventDefault(); drawBox({ x: Math.min(drag.x, e.clientX), y: Math.min(drag.y, e.clientY), w: Math.abs(e.clientX - drag.x), h: Math.abs(e.clientY - drag.y) }) }
     }, true)
     w.addEventListener('mousemove', (e) => {
-      if (!(active() || e.altKey) || popOpen() || drag?.on) return
-      const el = e.target.nodeType === 1 ? e.target : e.target.parentElement
-      if (el) hlOn(pick(el))
+      if (!active() || popOpen() || drag?.on) return
+      const el = under(e)
+      if (el) hlOn(el)
     }, true)
     w.addEventListener('mouseleave', () => { if (!popOpen()) hideHl() })
     w.addEventListener('keydown', keys, true)
     w.addEventListener('keyup', keys, true)
-    w.addEventListener('blur', () => { altDown = false })
     w.addEventListener('scroll', () => { if (target && !area) hlOn(target) }, true)
   }
+  function shield() {
+    try { const st = frame.contentDocument?.getElementById('pinpoint-shield'); if (st) st.disabled = !pointing } catch {}
+  }
   function keys(e) {
-    if (e.key === 'Alt') { altDown = e.type === 'keydown'; if (e.type === 'keydown') e.preventDefault(); if (!active() && !popOpen()) hideHl() }
     if (e.type === 'keydown' && e.key === 'Escape') { if (popOpen()) closePop(); else setPointing(false) }
   }
   addEventListener('keydown', keys); addEventListener('keyup', keys)
@@ -953,7 +968,7 @@
 
     if (panel === 'notes') {
       if (!S.notes.length && !S.messages.length) {
-        body.innerHTML = `<div class="welcome"><div class="mark">${ICON.target}</div><b>Point at anything</b>Press <b style="display:inline;font-size:inherit">Point</b> or hold <kbd>Alt</kbd>, then click an element and say what should change.</div>`
+        body.innerHTML = `<div class="welcome"><div class="mark">${ICON.target}</div><b>Point at anything</b>Press <b style="display:inline;font-size:inherit">Point</b>, then click an element and say what should change.</div>`
         return
       }
       // one chat, oldest first: what was sent, the agent's replies, then what waits to be sent at the bottom

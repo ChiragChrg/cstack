@@ -50,7 +50,7 @@ Then:
 
 | You | Claude |
 |---|---|
-| press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send** | saves the page exactly as you saw it and makes a preview, numbered **#n** and listed under **Previews** |
+| press **Point** and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send** | saves the page exactly as you saw it and makes a preview, numbered **#n** and listed under **Previews** |
 | type in the message box at the bottom of the panel: a question, a request, with images, PDFs or text files attached (click the clip, drop, or paste with Ctrl+V); turn on **Include page** to send the screen you are looking at with it | answers in the chat; opens a file only when the message needs it; makes a preview when you ask for a change on the page you sent |
 | look at a preview: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it (the note lands on that preview's card), or write a note and press **Modify** | edits that same preview, keeping its number |
 | press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), moves it to the **Archive** |

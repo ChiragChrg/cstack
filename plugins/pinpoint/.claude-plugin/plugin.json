@@ -1,7 +1,7 @@
 {
   "name": "pinpoint",
   "displayName": "Pinpoint",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement.",
   "author": {
     "name": "ChiragChrg"

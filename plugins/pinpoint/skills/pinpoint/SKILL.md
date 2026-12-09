@@ -29,7 +29,7 @@ Rare cases are in `${CLAUDE_PLUGIN_ROOT}/skills/pinpoint/references/`: `wait` na
    `.pinpoint/dev.log`), else the build (`$LM build` first). If the port is taken, set another
    `config.serve.port` and open again. Pages the app view cannot show come in through **Connect**
    (`references/capture.md`).
-3. `$LM wait` in the background. Tell the person, in two lines: press **Point** (or hold **Alt**) and click any
+3. `$LM wait` in the background. Tell the person, in two lines: press **Point** and click any
    element to add a note; press **Send** when ready.
 
 ## 2. The loop
