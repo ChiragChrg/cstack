@@ -98,6 +98,8 @@ Everything is in the repo you are working on, under `.pinpoint/` (added to `.git
   config.json          where the app runs, how to build and check it, Capture's last address and port
   state.json           notes, previews, captures, archive, Claude's replies
   <slug>.html          one preview per change, named after it (sidebar-compact-nav.html, …)
+  before/              each preview's Before, loaded when you flip to it
+  res/                 the previews' styles, fonts and images, shared (`pinpoint export <slug>` makes one file)
   app/                 the built app (when there is no dev server)
   snaps/               captures, and the pages saved when you pin
   shots/               uploaded screenshots
@@ -113,7 +115,8 @@ Nothing is written to your source until you approve, and nothing is ever committ
   the workspace reaches into the app's frame directly: nothing is injected into your app.
 - Point mode listens in the frame before the app does (opening on pointer-up, so disabled buttons work too). When you
   add a note the page is serialised in the browser (styles, fonts and images inlined, form values kept) and saved, so
-  the preview starts from exactly what you saw.
+  the preview starts from exactly what you saw. The preview the agent edits keeps only the page's markup, with short
+  lines: styles and images go to `res/`, the Before to `before/`, so reading a part of it costs few tokens.
 - Capture drives Chrome or Edge over the DevTools protocol (Node 22's built-in WebSocket, no Playwright): a headless
   one for a URL, or whatever already listens on the port you give.
 - Writes need a token the workspace page carries and a same-origin request. The workspace updates live over
