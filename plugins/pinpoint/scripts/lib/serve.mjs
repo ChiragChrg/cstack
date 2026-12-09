@@ -307,7 +307,8 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     for (const [prefix, dir, onlyHtml] of [['/p/', p.dir, true], ['/snaps/', p.snaps, false], ['/shots/', p.shots, false]]) {
       if (!path.startsWith(prefix)) continue
       const f = inside(dir, path.slice(prefix.length))
-      if (f && (!onlyHtml || f.endsWith('.html')) && existsSync(f) && statSync(f).isFile()) return sendFile(res, f)
+      // a preview's styles and pictures (res/) are not pages, but they are served with it
+      if (f && (!onlyHtml || f.endsWith('.html') || path.startsWith('/p/res/')) && existsSync(f) && statSync(f).isFile()) return sendFile(res, f)
       res.writeHead(404); return res.end('not found')
     }
     if (path === '/api/state' && req.method === 'GET') {

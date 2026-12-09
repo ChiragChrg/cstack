@@ -472,9 +472,11 @@
   function beforeReady() {
     const w = frameB.contentWindow
     if (!compare || !w?.pinpointView) return
-    w.pinpointView('before')
-    w.pinpointChanges?.(changesOn())
-    syncScroll(frame, frameB); syncScroll(frameB, frame)
+    // the Before may still be loading (its own file): line the scroll up once it is in
+    Promise.resolve(w.pinpointView('before')).then(() => {
+      w.pinpointChanges?.(changesOn())
+      syncScroll(frame, frameB); syncScroll(frameB, frame)
+    })
   }
   frameB.addEventListener('load', beforeReady)
   // scrolling one side scrolls the same element on the other

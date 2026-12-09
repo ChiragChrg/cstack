@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { paths, readState, writeState, updateState, setVariantStatus } from '../scripts/lib/core.mjs'
-import { proposalHtml, propose, parseNotes, parseVariants, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
+import { proposalHtml, propose, parseNotes, parseVariants, breakTags, externalize, excerpt, exportHtml, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
 
@@ -14,24 +14,51 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'pinpoint-'))
 const CLI = fileURLToPath(new URL('../scripts/pinpoint.mjs', import.meta.url))
 const PAGE = '<!doctype html>\n<html class="dark"><head><style>body{margin:0}</style></head><body class="x"><div id="root"><button>Go</button></div><script data-pinpoint-pin>old</script></body></html>'
 
-test('proposal: body stays in place between the after markers, a before copy, meta, no old scripts', () => {
-  const h = proposalHtml(PAGE, { slug: 's', title: 'T', notes: [{ note: 'n' }] })
-  assert.ok(h.indexOf(AFTER_START) < h.indexOf('<div id="root">') && h.indexOf('<div id="root">') < h.indexOf(AFTER_END))
+test('proposal: body stays in place between the after markers, the Before beside it, meta, no old scripts', () => {
+  const { html: h, before } = proposalHtml(PAGE, { slug: 's', title: 'T', notes: [{ note: 'n' }] })
+  assert.ok(h.indexOf(AFTER_START) < h.indexOf('<div\n id="root">') && h.indexOf('<div\n id="root">') < h.indexOf(AFTER_END))
   assert.match(h, /<body class="x">/)
-  assert.match(h, /<template id="pinpoint-before">\s*<div id="root"><button>Go<\/button><\/div>\s*<\/template>/)
-  assert.match(h, /<script type="application\/json" id="pinpoint-meta">\{"slug":"s"/)
+  assert.ok(!h.includes('<template id="pinpoint-before">'))
+  assert.equal(before.replace(/<(\w+)\n/g, '<$1'), '<div id="root"><button>Go</button></div>')
+  assert.match(h, /<script type="application\/json" id="pinpoint-meta">\{"slug":"s".*"before":"before\/s\.html"/)
   assert.ok(!h.includes('>old<'))
   assert.match(h, /window\.pinpointView = /)
 })
 
-test('a proposal made from a proposal starts from its After and does not nest', () => {
-  const first = proposalHtml(PAGE, { slug: 's', title: 'T' }).replace('<button>Go</button>\n' + AFTER_END, '<button>Went</button>\n' + AFTER_END)
-  const after = first.replace(/(pinpoint:after \(edit the change here\) -->\s*<div id="root">)<button>Go<\/button>/, '$1<button>Went</button>')
-  const again = proposalHtml(after, { slug: 't', title: 'U' })
-  assert.equal(again.match(/<script data-pinpoint-proposal>/g).length, 1)
-  assert.equal(again.match(/id="pinpoint-meta"/g).length, 1)
-  assert.equal(again.match(/<template id="pinpoint-before">/g).length, 1)
-  assert.match(again, /<template id="pinpoint-before">\s*<div id="root"><button>Went<\/button>/)
+test('a proposal made from a proposal starts from its After and does not nest, older inline Befores included', () => {
+  const first = proposalHtml(PAGE, { slug: 's', title: 'T' }).html.replace('<button\n>Go</button>', '<button\n>Went</button>')
+  const again = proposalHtml(first, { slug: 't', title: 'U' })
+  assert.equal(again.html.match(/<script data-pinpoint-proposal>/g).length, 1)
+  assert.equal(again.html.match(/id="pinpoint-meta"/g).length, 1)
+  assert.equal(again.html.match(new RegExp(AFTER_START.replace(/[()]/g, '\\$&'), 'g')).length, 1)
+  assert.match(again.before, /<button\n>Went<\/button>/)
+  const old = `<html><head></head><body>${AFTER_START}\n<p>new</p>\n${AFTER_END}\n<template id="pinpoint-before">\n<p>old</p>\n</template>\n</body></html>`
+  const fromOld = proposalHtml(old, { slug: 'u', title: 'V' })
+  assert.ok(!fromOld.html.includes('<template id="pinpoint-before">') && !fromOld.html.includes('>old<'))
+})
+
+test('line breaks go inside opening tags only: the text is unchanged, raw text is left alone, and it is idempotent', () => {
+  const src = '<div class="a"><pre>  x <b>y</b>\n z</pre><script>if (a<b) x()</script><textarea>a<b</textarea><a href="?q=<x>">l</a><!-- <c> --><br/></div>'
+  const out = breakTags(src)
+  assert.equal(out.replace(/<([a-zA-Z][\w:.-]*)\n/g, '<$1'), src)
+  assert.match(out, /<script\n>if \(a<b\) x\(\)<\/script>/)
+  assert.match(out, /<textarea\n>a<b<\/textarea>/)
+  assert.match(out, /<!-- <c> -->/)
+  assert.equal(breakTags(out), out)
+})
+
+test('big styles and data URLs move to res/; small ones stay inline', () => {
+  const b64 = Buffer.alloc(2000, 7).toString('base64')
+  const big = 'a{color:red}\n'.repeat(100) + `@font-face{src:url("data:font/woff2;base64,${b64}")}`
+  const page = `<!doctype html><html><head><style>p{margin:0}</style><style media="print">${big}</style></head><body><img src="data:image/png;base64,${b64}"><img src="data:image/png;base64,AAAA"></body></html>`
+  const res = new Map()
+  const html = externalize(page, res)
+  assert.match(html, /<style>p\{margin:0\}<\/style>/)
+  const css = /<link rel="stylesheet" href="res\/([0-9a-f]{16}\.css)" media="print" data-pinpoint-res>/.exec(html)[1]
+  const font = /url\("([0-9a-f]{16}\.woff2)"\)/.exec(res.get(css))[1]
+  assert.deepEqual(res.get(font), Buffer.alloc(2000, 7))
+  assert.match(html, /<img src="res\/[0-9a-f]{16}\.png">/)
+  assert.match(html, /data:image\/png;base64,AAAA/)
 })
 
 test('meta JSON cannot close its script tag', () => {
@@ -54,6 +81,36 @@ test('propose writes <slug>.html flat in .pinpoint and a pending item; refuses t
   await assert.rejects(propose(p, {}, { title: 'y', from: 'snap-missing.html' }), /no page/)
   const r2 = await propose(p, {}, { title: 'Sidebar: compact nav', from: 'pin-n1.html' })
   assert.equal(r2.slug, 'sidebar-compact-nav-2')
+})
+
+test('propose writes a small preview: the Before and res/ beside it, and says where to edit; export makes one file again', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  const b64 = Buffer.alloc(3000, 1).toString('base64')
+  const page = `<!doctype html><html><head><style>${'.x{color:red}\n'.repeat(200)}</style></head><body><div id="root"><nav><a href="/">Home</a></nav><main><h1>Title</h1><img src="data:image/png;base64,${b64}"><button class="save" data-pinpoint-pinned="">Save</button></main></div></body></html>`
+  writeFileSync(join(p.snaps, 'pin-n1.html'), page)
+  const r = await propose(p, {}, { title: 'Save: bigger', from: 'pin-n1.html' })
+  const html = readFileSync(r.file, 'utf8')
+  assert.ok(!html.includes('data:image') && !html.includes('.x{color:red}') && !html.includes('<template id="pinpoint-before">'))
+  assert.ok(Math.max(...html.split('\n').map((l) => l.length)) < 2048, 'no long lines in the preview')
+  assert.ok(existsSync(join(p.dir, 'before', 'save-bigger.html')))
+  const lines = html.split('\n')
+  const [a, b] = r.map.after
+  assert.match(lines[a - 2], /pinpoint:after/)
+  assert.match(lines[b], /\/pinpoint:after/)
+  assert.equal(r.map.pinned.length, 1)
+  assert.match(lines[r.map.pinned[0] - 1], /class="save" data-pinpoint-pinned/)
+  assert.match(excerpt(html, { context: 1 }), new RegExp(`^\\s*${r.map.pinned[0]}\\t class="save" data-pinpoint-pinned=""`, 'm'))
+  assert.match(excerpt(html, { find: 'Title', context: 0 }), /\t>Title<\/h1>/)
+  assert.match(excerpt(html, { find: 'nowhere' }), /no "nowhere"/)
+  const one = exportHtml(p, html)
+  assert.ok(one.includes('.x{color:red}') && one.includes(`data:image/png;base64,${b64}`))
+  assert.match(one, /<template id="pinpoint-before">[\s\S]*class="save"[\s\S]*<\/template>/)
+  assert.ok(!/(href|src)="res\//.test(one))
+  // the CLI prints the map
+  const cli = execFileSync(process.execPath, [CLI, 'propose', '--title', 'Save: again', '--from', 'pin-n1.html', '--repo', p.root], { cwd: p.root, encoding: 'utf8' })
+  assert.match(cli, /edit lines \d+-\d+ only/)
+  assert.match(cli, /pinned element\(s\) at line \d+/)
 })
 
 test('variants: one file per variant with the labels written for the note; approve one, discard one, the last discards all', async () => {

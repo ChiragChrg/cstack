@@ -2,7 +2,7 @@
 // Pinpoint CLI: the scripted parts of the /pinpoint skill. Zero dependencies, Node 22+.
 // Run from anywhere inside the app's repo; everything is written to <repo>/.pinpoint/ (kept out of git).
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addMessage, ensureDir, ensureIgnored, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, setVariantStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
@@ -33,6 +33,12 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
           [--variants <2-4> --labels "<one|two|three>"]
                                      make .pinpoint/<slug>.html: the page as it is (Before) + an editable copy (After);
                                      with --variants, one file per variant (<slug>.html, <slug>.b.html, …), each labelled
+                                     prints the After's line range and the pinned element's line
+  excerpt <slug> [--variant <id>] [--find <text>] [--context <n>]
+                                     the pinned element (or a text) in the After, with line numbers: read this,
+                                     never the whole preview file
+  export <slug> [--variant <id>] [--out <file>]
+                                     the preview as one self-contained file (.pinpoint/export/ by default)
   slug <title>                       print the free slug for a title
   state list [--all]                 pending previews (all with --all)
   state set <slug> <status> [--variant <id>]  pending | approved | implemented | discarded (non-pending = archived);
@@ -214,7 +220,33 @@ async function main() {
     case 'propose': {
       const { propose } = await import('./lib/propose.mjs')
       const r = await propose(p, readConfig(p) || {}, opt)
-      console.log(`preview: ${rel(r.file)}  (slug ${r.slug}; edit between the pinpoint:after markers; it shows under Previews in the workspace)`)
+      const [a, b] = r.map.after
+      console.log(`preview: ${rel(r.file)}  (slug ${r.slug})${r.files.length > 1 ? `, variants: ${r.files.slice(1).map(rel).join(', ')}` : ''}`)
+      console.log(`edit lines ${a}-${b} only (the After). Never Read the whole file: use \`excerpt ${r.slug}\`, or Read with offset/limit.`)
+      console.log(r.map.pinned.length ? `pinned element(s) at line ${r.map.pinned.join(', ')}` : 'no pinned element marked in this page: `excerpt <slug> --find "<text or class>"`')
+      return
+    }
+
+    case 'excerpt': {
+      const slug = pos[0]
+      if (!slug) throw new Error('excerpt <slug> [--variant <id>] [--find <text>] [--context <n>]')
+      const { excerpt, variantFile } = await import('./lib/propose.mjs')
+      const f = join(p.dir, variantFile(slug, typeof opt.variant === 'string' ? opt.variant.toLowerCase() : 'a'))
+      if (!existsSync(f)) throw new Error(`no preview file ${rel(f)}`)
+      console.log(`${rel(f)}\n` + excerpt(readFileSync(f, 'utf8'), { find: opt.find, context: Number(opt.context) || 8 }))
+      return
+    }
+
+    case 'export': {
+      const slug = pos[0]
+      if (!slug) throw new Error('export <slug> [--variant <id>] [--out <file>]')
+      const { exportHtml, variantFile } = await import('./lib/propose.mjs')
+      const name = variantFile(slug, typeof opt.variant === 'string' ? opt.variant.toLowerCase() : 'a')
+      const f = join(p.dir, name)
+      if (!existsSync(f)) throw new Error(`no preview file ${rel(f)}`)
+      const out = typeof opt.out === 'string' ? opt.out : join(ensureDir(join(p.dir, 'export')), name)
+      writeFileSync(out, exportHtml(p, readFileSync(f, 'utf8')))
+      console.log(`exported: ${rel(out)}  (one file: styles, images and the Before inlined)`)
       return
     }
 
