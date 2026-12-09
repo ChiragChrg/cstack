@@ -50,8 +50,9 @@ rewrites path-like arguments (`/x`, `#/x`); the CLI undoes that.
 
 ## 2. The loop
 When `wait` finishes, it has printed the notes the person sent (and marked them delivered). Handle all of them,
-`$LM reply "<one or two sentences>"` (it shows in the workspace), then start `$LM wait` in the background again.
-Keep one `wait` running for as long as the person is reviewing.
+then end the turn with **one** background command that shows your reply in the workspace and waits for the next
+notes: `$LM reply "<one or two sentences>" --wait` (or `done …`/`discard …` with `--wait`, below). Keep one of
+these waiting for as long as the person is reviewing.
 
 Each note is one of these:
 
@@ -72,9 +73,9 @@ together):
 2. Make the change in the After part so it looks like the finished change: read the component's source first and use
    the app's own classes and tokens. New behaviour may use a few lines of inline script in the After part. Put
    `data-pinpoint-changed` on every changed element (the workspace's **Changes** outlines them).
-3. `$LM ready <slug>` once the change is fully in. Until then the workspace shows the preview as "being prepared":
-   nothing to open, no Approve. Then reply: "Preview ready: <title>. Approve, Modify or Discard it under Previews."
-   (`reply` also readies any preview still a draft.)
+3. Once the change is fully in, reply: "Preview ready: <title>. Approve, Modify or Discard it under Previews."
+   The reply opens the preview up (until then the workspace shows it as "being prepared": nothing to open, no
+   Approve).
 - A note starting with `!` skips the preview: go straight to **Approve**.
 - A question rather than a change: answer it in the reply, no preview.
 - `options: <n>` on the note, or the note asking for options in words ("show me 2 ways", "a few options"): make
@@ -89,7 +90,7 @@ together):
 2. `$LM propose --title "…" --ids <id> --variants <n> --labels "<A>|<B>|<C>"`. It writes
    `<slug>.html` (A), `<slug>.b.html`, `<slug>.c.html`…, each a whole proposal from the same Before. Make each
    variant's change in its own file, as for one preview (`data-pinpoint-changed` on what changed).
-3. `$LM ready <slug>` only when every variant is done. Reply naming the variants in one line.
+3. Reply only when every variant is done (the reply opens them up), naming the variants in one line.
 
 ### AREA (a box dragged over part of the page)
 Like a PIN, for a region: `selector`/`tag` name the smallest element holding the box, `box:` is its position, and
@@ -110,12 +111,12 @@ unless the note asks for the change in all of them.
 3. Run `config.verify` if set; fix what it reports in the files you changed.
 4. Build mode: `$LM build` (the workspace reloads the app). Dev mode: nothing to do, the dev server reloads it
    (a server-rendered app may need its server restarted: say so). A capture does not update: say "Capture again".
-5. `$LM state set <slug> implemented` (it moves to the Archive), reply with the changed files and what to look at,
-   and propose a commit message in the user's format. Do not commit.
+5. `$LM done <slug> "<the changed files and what to look at>" --wait` in the background (it moves to the Archive
+   and shows the reply). In your own answer, propose a commit message in the user's format. Do not commit.
 
 ### DISCARD preview "<slug>"
-`$LM state set <slug> discarded`. Keep the file (it is the record). One-line reply. With `, variant <id>`:
-`$LM state set <slug> discarded --variant <id>` drops only that one (the last one left discards the preview).
+`$LM discard <slug> "<one line>" --wait` in the background. The file stays (it is the record). With
+`, variant <id>`: add `--variant <id>` to drop only that one (the last one left discards the preview).
 
 ### SCREENSHOT
 The note lists `image: .pinpoint/shots/…` files and where in the app they are. Read the images, then the same loop
@@ -123,5 +124,5 @@ as a pin, from a base page you write by hand: a self-contained page in the app's
 screenshot, saved in `.pinpoint/snaps/`, passed to `propose --from <that file>`.
 
 ## Commands
-`$LM help`: `init [--url --cmd --cwd]`, `build`, `open`, `wait`, `reply`, `snapshot`, `propose`, `excerpt`, `export`
+`$LM help`: `init [--url --cmd --cwd]`, `build`, `open`, `wait`, `reply`, `done`, `discard`, `snapshot`, `propose`, `excerpt`, `export`
 (a preview as one file, to share), `slug`, `state list|set|note`, `where`.

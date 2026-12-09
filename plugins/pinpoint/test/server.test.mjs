@@ -435,6 +435,29 @@ test('cli: wait prints the sent notes once and marks them delivered; reply shows
   assert.equal(readState(p).messages[0].text, 'Made a preview')
 })
 
+test('cli: reply, done and discard end a turn in one command: the message is shown, then --wait waits for notes', () => {
+  const root = tmp()
+  execFileSync('git', ['init', '-q'], { cwd: root })
+  const p = paths(root)
+  mkdirSync(p.dir, { recursive: true })
+  writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
+  writeState(p, { items: [{ slug: 'a', title: 'A', status: 'approved' }, { slug: 'b', title: 'B', status: 'pending', ready: false }, { slug: 'c', title: 'C', status: 'pending', variants: [{ id: 'a' }, { id: 'b' }] }], messages: [], notes: [{ id: 'n1', status: 'sent', kind: 'pin', note: 'next one' }] })
+  const run = (...a) => execFileSync(process.execPath, [CLI, ...a], { cwd: root, encoding: 'utf8' })
+  // --wait never swallows the reply's text
+  const out = run('reply', '--wait', 'Preview', 'ready', '--timeout', '5')
+  assert.match(out, /shown in the workspace \(ready: b\)/)
+  assert.match(out, /note: next one/)
+  assert.equal(readState(p).messages[0].text, 'Preview ready')
+  assert.match(run('done', 'a', 'Changed src/x.tsx', '--wait', '--timeout', '0'), /a: implemented; shown[\s\S]*nothing sent yet/)
+  assert.ok(readState(p).items[0].archived)
+  assert.match(run('discard', 'c', 'Dropped B', '--variant', 'b'), /variant b discarded/)
+  run('discard', 'b', 'Dropped')
+  const s = readState(p)
+  assert.deepEqual([s.items[1].status, s.items[2].status], ['discarded', 'pending'])
+  assert.deepEqual(s.messages.map((m) => m.text), ['Preview ready', 'Changed src/x.tsx', 'Dropped B', 'Dropped'])
+  assert.throws(() => run('done', 'a'), /done <slug> <text>/)
+})
+
 test('capture: checks what it is given, lists older snapshots, and remembers an old debugging port', async () => {
   const p = paths(tmp())
   mkdirSync(p.snaps, { recursive: true })
