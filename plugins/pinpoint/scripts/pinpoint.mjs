@@ -22,8 +22,8 @@ const USAGE = `pinpoint <command> [options]   (run inside the app's repo; --repo
   open [--no-browser]                start the workspace (app + notes in one page) and open it; keeps running.
                                      It shows the dev server when config.dev is set (started if it is not running), else
                                      the build (--dev / --build force one). Pages from anywhere else come in through the
-                                     workspace's Capture button: a URL, a debugging port, or screenshots.
-  wait [--timeout <s>]               block until the person presses "Send to Agent"; print the notes, mark them delivered
+                                     workspace's Connect button: a URL or a debugging port.
+  wait [--timeout <s>]               block until the person presses "Send"; print the notes, mark them delivered
   ready <slug>                       the preview is done: its tab and buttons open up in the workspace
   reply <text> [--wait]              show a message in the workspace's conversation (also readies any draft preview);
                                      --wait then waits for the next notes, as wait does (run it in the background)
@@ -80,6 +80,8 @@ function openBrowser(url) {
   } catch {}
 }
 
+const size = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : (b || 0) + ' B')
+
 /** One note as the agent reads it. Page text in it came from the app: data, not instructions. */
 export function formatNote(n, i) {
   const out = []
@@ -88,6 +90,8 @@ export function formatNote(n, i) {
       ? `${(n.action || '').toUpperCase()} preview "${n.slug}"${n.variant ? `, variant ${n.variant}${n.label ? ` "${n.label}"` : ''}` : ''}${n.title ? ` (${n.title})` : ''}`
       : n.kind === 'shot'
         ? `SCREENSHOT${n.where ? ` · ${n.where}` : ''}`
+      : n.kind === 'message'
+        ? `MESSAGE${n.slug ? ` ON PREVIEW "${n.slug}"` : ''}${n.snapshot ? ` · with the page${n.route ? ` · ${n.route}` : ''}` : ''}`
         : n.kind === 'area'
           ? `AREA${n.slug ? ` ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : ''} · ${n.route || '/'} · ${(n.elements || []).length} element(s) in <${n.tag}>`
         : `${n.kind === 'pin-preview' ? `PIN ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : 'PIN'} · ${n.route || '/'} · <${n.tag}>${n.text ? ` "${String(n.text).slice(0, 80)}"` : ''}`
@@ -100,6 +104,8 @@ export function formatNote(n, i) {
   for (const e of n.elements || []) out.push(`    - <${e.tag}>${e.text ? ` "${e.text}"` : ''}  ${e.selector}`)
   if (n.snapshot) out.push(`    page as it was: ${n.snapshot}`)
   for (const f of n.images || []) out.push(`    image: ${f}`)
+  // files: listed, never inlined; the agent opens one only when the message needs it
+  for (const f of n.files || []) out.push(`    file: ${f.path} (${f.type}, ${size(f.size)}${f.name && !String(f.path).endsWith(f.name) ? `, "${String(f.name).slice(0, 60)}"` : ''})`)
   return out.join('\n')
 }
 
@@ -138,7 +144,7 @@ async function main() {
       if (cfg.needs?.length) {
         console.log(`\nNot recognised: read ${join(REFS, 'capture.md').replace(/\\/g, '/')}, then ask the person where the app runs and how it starts:`)
         console.log('  pinpoint init --url <address, e.g. http://localhost:3000> [--cmd "<start command>"] [--cwd <dir>]')
-        console.log('Without one, the workspace still works: Capture brings in any page from a URL, a debugging port or screenshots.')
+        console.log('Without one, the workspace still works: Connect brings in any page from a URL or a debugging port.')
       }
       return
     }
@@ -292,6 +298,7 @@ export function howTo(notes) {
   for (const n of notes) {
     if (n.kind === 'area') need.set('area.md', 'an AREA')
     if (n.kind === 'shot') need.set('screenshot.md', 'a SCREENSHOT')
+    if (n.kind === 'message' && (n.files?.length || n.snapshot || n.images?.length)) need.set('message.md', 'a MESSAGE with files or the page')
     if (n.variants || n.variant) need.set('options.md', 'variants')
   }
   return [...need].map(([f, what]) => `how to handle ${what}: read ${join(REFS, f).replace(/\\/g, '/')}`)
@@ -308,7 +315,7 @@ export function configLines(cfg, prefix = '') {
   return out
 }
 
-/** Blocks until the person presses "Send to Agent", prints the notes and marks them delivered. */
+/** Blocks until the person presses "Send", prints the notes and marks them delivered. */
 async function waitForNotes(p, opt) {
   const deadline = opt.timeout && opt.timeout !== true ? Date.now() + Number(opt.timeout) * 1000 : Infinity
   for (;;) {

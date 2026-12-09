@@ -23,7 +23,7 @@ an **HTML preview** of the change, listed under **Previews** next to your app. Y
 /plugin install pinpoint@cstack
 ```
 
-Needs Node 22+, and Chrome or Edge for Capture (set `PINPOINT_BROWSER` to use another Chromium). Nothing else.
+Needs Node 22+, and Chrome or Edge for Connect (set `PINPOINT_BROWSER` to use another Chromium). Nothing else.
 
 ## Use
 
@@ -36,28 +36,29 @@ In any repo, ask Claude: **`/pinpoint`**. It will:
 2. **Open the workspace** in your browser: your app, fully clickable, beside a panel of notes, previews and archive.
    It is your dev server passed through Pinpoint (started for you when it isn't running; saved changes show at
    once), or a build when there is no dev server.
-3. **Capture** brings in anything else, to point at the same way:
+3. **Connect** brings in anything else, to point at the same way:
 
-   | Capture from | What you get |
+   | Connect to | What you get |
    |---|---|
    | **a URL** | staging, production, any website, opened in Pinpoint's own headless browser |
    | **a running app or browser** | whatever listens on a debugging port: a desktop app (Wails, Tauri, Electron) or your own Chrome with your logins |
-   | **screenshots** | pictures you upload, for anything else |
 
-   A capture opens on the stage like a preview (**← App** goes back, **Capture again** takes it fresh). Recent
-   captures are listed in the Capture menu.
+   A capture opens on the stage like a preview (**App** goes back, **Reconnect** takes it fresh; the Connect menu shows what is connected now, with **Reset to default**). Recent
+   captures are listed in the Connect menu. For anything else, attach screenshots to a message (paste them with Ctrl+V).
 
 Then:
 
 | You | Claude |
 |---|---|
-| press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send to Agent** | saves the page exactly as you saw it and makes a preview, listed under **Previews** |
-| look at it: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it, or write a note and press **Modify** | edits that same preview |
+| press **Point** (or hold **Alt**) and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send** | saves the page exactly as you saw it and makes a preview, numbered **#n** and listed under **Previews** |
+| type in the message box at the bottom of the panel: a question, a request, with images, PDFs or text files attached (click the clip, drop, or paste with Ctrl+V); turn on **Include page** to send the screen you are looking at with it | answers in the chat; opens a file only when the message needs it; makes a preview when you ask for a change on the page you sent |
+| look at a preview: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it (the note lands on that preview's card), or write a note and press **Modify** | edits that same preview, keeping its number |
 | press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), moves it to the **Archive** |
 | press **Discard** | archives it, changes nothing |
 
-Notes wait in the panel until you press **Send to Agent**, so you can collect several first and edit or remove them.
-Claude's replies show in the same panel. Start a note with `!` to skip the preview and have it implemented straight
+The **Notes** tab is one chat: what you sent, Claude's replies, and at the bottom what is not sent yet, which you can
+still edit or remove. **Send** sends your message and every waiting note together. A sent note links to the preview
+made from it (**#n**, **Preview ready**). Start a note with `!` to skip the preview and have it implemented straight
 away.
 
 Not sure which way to go? Turn on **Options** in the note (2 or 3), or ask for options in words: Claude makes that
@@ -75,11 +76,11 @@ node <plugin>/scripts/pinpoint.mjs init --url https://staging.example.com       
 
 An https dev server with a self-signed certificate works on `localhost`. When the app does not load through Pinpoint
 (it sends you to a sign-in page on another site, answers with an error, or its certificate is refused), the
-workspace says so and offers **Capture instead**.
+workspace says so and offers **Connect instead**.
 
 ### Capturing a desktop app or your own browser
 
-Start it with a debugging port, go to the screen you want, then **Capture → From a running app or browser**:
+Start it with a debugging port, go to the screen you want, then **Connect → From a running app or browser**:
 
 ```sh
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222  <your dev command>   # WebView2: Wails, Tauri, WinUI
@@ -95,14 +96,15 @@ Everything is in the repo you are working on, under `.pinpoint/` (added to `.git
 
 ```
 .pinpoint/
-  config.json          where the app runs, how to build and check it, Capture's last address and port
+  config.json          where the app runs, how to build and check it, Connect's last address and port
   state.json           notes, previews, captures, archive, Claude's replies
   <slug>.html          one preview per change, named after it (sidebar-compact-nav.html, …)
   before/              each preview's Before, loaded when you flip to it
   res/                 the previews' styles, fonts and images, shared (`pinpoint export <slug>` makes one file)
   app/                 the built app (when there is no dev server)
   snaps/               captures, and the pages saved when you pin
-  shots/               uploaded screenshots
+  shots/               images attached to notes and messages
+  files/               files attached to messages (PDFs and text only, 10 MB each, checked by content)
   dev.log              the dev server's output, when Pinpoint started it
 ```
 
@@ -117,7 +119,7 @@ Nothing is written to your source until you approve, and nothing is ever committ
   add a note the page is serialised in the browser (styles, fonts and images inlined, form values kept) and saved, so
   the preview starts from exactly what you saw. The preview the agent edits keeps only the page's markup, with short
   lines: styles and images go to `res/`, the Before to `before/`, so reading a part of it costs few tokens.
-- Capture drives Chrome or Edge over the DevTools protocol (Node 22's built-in WebSocket, no Playwright): a headless
+- Connect drives Chrome or Edge over the DevTools protocol (Node 22's built-in WebSocket, no Playwright): a headless
   one for a URL, or whatever already listens on the port you give.
 - Writes need a token the workspace page carries and a same-origin request. The workspace updates live over
   server-sent events; `pinpoint wait` blocks until you press Send.

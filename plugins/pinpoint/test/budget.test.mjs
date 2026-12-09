@@ -70,3 +70,18 @@ test('a preview file is a fraction of the captured page: no inlined CSS, no base
   assert.ok(!/base64,[A-Za-z0-9+/=]{1024}/.test(html), 'base64 left in the preview')
   assert.ok(!/<style[^>]*>[^<]{1024}/.test(html), 'a big <style> left in the preview')
 })
+
+test('the workspace page scripts parse, and every icon it names is in its Lucide table', () => {
+  const html = readFileSync(fileURLToPath(new URL('../templates/workspace.html', import.meta.url)), 'utf8')
+  for (const [, js] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(js)
+  const table = html.slice(html.indexOf('const LUCIDE = {'), html.indexOf('const ICON ='))
+  for (const [, name] of html.matchAll(/data-icon="(\w+)"/g)) assert.match(table, new RegExp('\\n\\s+' + name + ':'), `no Lucide icon "${name}"`)
+  for (const [, name] of html.matchAll(/ICON\.(\w+)/g)) assert.match(table, new RegExp('\\n\\s+' + name + ':'), `no Lucide icon "${name}"`)
+  // shapes are icons, not characters
+  const ui = html.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').replace(/placeholder="[^"]*"/g, '')
+  assert.doesNotMatch(ui, /[✓✔✕✖×→←‹›▸▾•●]/u)
+})
+
+test('the dev harness client parses (a broken harness shows a page with no fake server)', () => {
+  new Function(readFileSync(fileURLToPath(new URL('../dev/harness-client.js', import.meta.url)), 'utf8'))
+})

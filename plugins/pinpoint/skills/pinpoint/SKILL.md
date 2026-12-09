@@ -27,10 +27,10 @@ Rare cases are in `${CLAUDE_PLUGIN_ROOT}/skills/pinpoint/references/`: `wait` na
    **Not recognised**, read `references/capture.md`.
 2. `$LM open` in the background. It shows the dev server (`config.dev`, started if nothing answers; output in
    `.pinpoint/dev.log`), else the build (`$LM build` first). If the port is taken, set another
-   `config.serve.port` and open again. Pages the app view cannot show come in through **Capture**
+   `config.serve.port` and open again. Pages the app view cannot show come in through **Connect**
    (`references/capture.md`).
 3. `$LM wait` in the background. Tell the person, in two lines: press **Point** (or hold **Alt**) and click any
-   element to add a note; press **Send to Agent** when ready.
+   element to add a note; press **Send** when ready.
 
 ## 2. The loop
 When `wait` finishes it has printed the notes (each with its `(id …)`). Handle all of them, then end the turn with
@@ -56,13 +56,16 @@ the words. For each change (group notes that belong together):
 Edit the After of the same `<slug>.html` (never a new file), `$LM state note <slug> "<the note>"`, reply with what
 changed. The open preview reloads by itself.
 
+### MESSAGE
+Chat, not a pin. Answer with `reply`. Its `file:` lines are paths: open one only if the message needs it.
+
 ### APPROVE preview "<slug>"
 1. `$LM state set <slug> approved`. If the approval carries a note, apply it as part of the change.
 2. Find the source (grep the element's text, the selector's class names, the route's page component) and make the
    real UI match the After; touch only what it needs.
 3. Run `config.verify` if set; fix what it reports in the files you changed.
 4. Build mode: `$LM build`. Dev mode: the dev server reloads it (a server-rendered app may need a restart: say so).
-   A capture does not update: say "Capture again".
+   A capture does not update: say "Reconnect".
 5. `$LM done <slug> "<changed files and what to look at>" --wait`. In your answer, propose a commit message in the
    user's format. Do not commit.
 

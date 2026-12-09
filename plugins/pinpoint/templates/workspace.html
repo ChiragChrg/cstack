@@ -23,7 +23,11 @@
   body { background: var(--bg); color: var(--ink); font: 13px/1.5 var(--sans); display: grid; grid-template-rows: 48px minmax(0, 1fr); overflow: hidden; -webkit-font-smoothing: antialiased }
   button { font: inherit; color: inherit; cursor: pointer }
   svg { flex: none }
-  .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  .ico { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  /* icons inside text buttons and the small remove buttons on thumbnails */
+  .btn .ico, .plink .btn .ico { width: 14px; height: 14px }
+  .pop-imgs button, .att-img button, .att-file button { display: grid; place-items: center }
+  .pop-imgs button .ico, .att-img button .ico, .att-file button .ico { width: 11px; height: 11px; stroke-width: 2.5 }
 
   /* ── top bar ── */
   header { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 12px; border-bottom: 1px solid var(--line); min-width: 0 }
@@ -36,6 +40,15 @@
   .cap-btn .ico { width: 14px; height: 14px }
   .cap-info button:disabled, .cap-menu button:disabled { opacity: .5; cursor: default }
   .cap-menu { position: fixed; z-index: 50; width: 360px; max-width: calc(100vw - 20px); background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); padding: 6px }
+  /* what the stage is connected to now, and the way back to the project's default */
+  .cap-now { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
+  .cap-now > .ico { color: var(--ok-ink); width: 15px; height: 15px }
+  .cap-now .tx { flex: 1; min-width: 0 }
+  .cap-now b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .cap-now small { display: block; color: var(--ink-3); font-size: 11.5px }
+  .cap-now .reset { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 7px; background: none; color: var(--ink-2); font-size: 12px; font-weight: 500 }
+  .cap-now .reset:hover { background: var(--raise); color: var(--ink) }
+  .cap-now .reset .ico { width: 13px; height: 13px }
   .cap-it { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px; border-radius: 9px; align-items: start; margin: 0; border: 0; background: none; text-align: left; width: 100%; color: inherit }
   .cap-it:hover { background: var(--raise) }
   .cap-it .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--raise); color: var(--brand-ink) }
@@ -94,7 +107,8 @@
   .cmp-split .cmp-label.a { right: auto; left: calc(50% + 10px) }
   .handle { position: absolute; top: 0; bottom: 0; left: var(--x); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); pointer-events: auto; cursor: ew-resize; touch-action: none }
   .handle i { position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .4) }
-  .handle i::before { content: '‹ ›'; position: absolute; inset: 0; display: grid; place-items: center; color: #11141b; font: 700 13px/1 var(--sans); letter-spacing: 2px }
+  .handle i { display: grid; place-items: center; color: #11141b }
+  .handle .ico { width: 16px; height: 16px; stroke-width: 2.2 }
   .handle:focus-visible i { outline: 3px solid var(--brand) }
   .cmp-split .handle { left: 50%; width: 1px; background: var(--line-2); box-shadow: none; cursor: default; pointer-events: none }
   .cmp-split .handle i { display: none }
@@ -108,9 +122,9 @@
   .pop textarea { min-height: 72px; border-color: transparent; background: var(--raise) }
   .pop-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px }
   .pop.over { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint), 0 16px 48px rgba(0, 0, 0, .55) }
-  .pop-imgs, .note-imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
-  .pop-imgs div, .note-imgs a { position: relative; width: 56px; height: 42px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line-2); display: block }
-  .pop-imgs img, .note-imgs img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block }
+  .pop-imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+  .pop-imgs div { position: relative; width: 56px; height: 42px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line-2); display: block }
+  .pop-imgs img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block }
   .pop-imgs button { position: absolute; top: 2px; right: 2px; border: 0; background: rgba(0, 0, 0, .72); color: #fff; border-radius: 4px; width: 16px; height: 16px; padding: 0; line-height: 16px; font-size: 12px }
   .pop-attach { width: 26px; height: 26px; position: relative }
   .opt-seg { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11.5px }
@@ -120,12 +134,15 @@
   .var-seg button { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .var-seg button i, .vrow button i { font: 600 10.5px var(--mono); color: var(--brand-ink); font-style: normal; margin-right: 5px }
   .var-seg button[aria-pressed=true] i { color: var(--ink) }
-  .vrow { display: flex; gap: 4px; margin-top: 8px }
-  .vrow button { flex: 1; min-width: 0; border: 1px solid var(--line-2); background: none; border-radius: 7px; padding: 4px 6px; color: var(--ink-2); font-size: 11.5px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  /* the variants of a preview: one per line, the letter then its full name */
+  .vrow { display: grid; gap: 4px; margin-top: 10px }
+  .vrow button { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 6px 8px; color: var(--ink-2); font-size: 12px; text-align: left }
+  .vrow button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 }
+  .vrow button small { color: var(--ink-3); font-size: 10.5px; margin-left: 6px }
+  .vrow button .ico { width: 13px; height: 13px; color: var(--brand-ink); margin-left: 6px }
   .vrow button:hover { color: var(--ink); border-color: var(--ink-3) }
   .vrow button[aria-pressed=true] { border-color: var(--brand); background: var(--brand-tint); color: var(--ink) }
   .vrow button:disabled { text-decoration: line-through; opacity: .5; cursor: default }
-  .badge-n { font: 600 10px var(--mono); color: var(--brand-ink); background: var(--brand-tint); border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; white-space: nowrap }
   .pop-attach .n { position: absolute; top: -4px; right: -4px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--brand); color: #fff; font: 600 9px/14px var(--sans); padding: 0 3px }  .issue { position: absolute; z-index: 6; left: 50%; top: 12px; transform: translateX(-50%); width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(245, 165, 36, .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .45); font-size: 12.5px; color: var(--ink-2) }
   .issue .ico { color: var(--pin); margin-top: 2px }
   .issue b { color: var(--ink); font-weight: 600; display: block }
@@ -141,7 +158,8 @@
   .toast.on { opacity: 1; transform: translate(-50%, 0) }
 
   /* ── side panel ── */
-  aside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--panel); border-left: 1px solid var(--line); min-height: 0 }
+  /* one column that never grows past the panel: a long file name in the composer must not widen it */
+  aside { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); background: var(--panel); border-left: 1px solid var(--line); min-height: 0 }
   .phead { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--line) }
   .ptab { border: 0; background: none; padding: 6px 10px; border-radius: 7px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; font-weight: 500 }
   .ptab:hover { color: var(--ink-2) }
@@ -152,6 +170,31 @@
   .sp { flex: 1 }
   .pbody { overflow: auto; padding: 14px 12px; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent }
   .pfoot { border-top: 1px solid var(--line); padding: 10px 12px }
+  .composer { background: var(--raise); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 6px 6px 8px }
+  .composer:focus-within { border-color: var(--brand) }
+  .composer.drop { border-color: var(--brand); background: var(--brand-tint) }
+  .composer textarea { display: block; min-height: 22px; max-height: 160px; border: 0; background: none; padding: 4px 2px; resize: none; overflow-y: auto; line-height: 1.45 }
+  .composer textarea:focus { outline: none }
+  .crow { display: flex; align-items: center; gap: 4px; margin-top: 4px; min-width: 0 }
+  .crow .icon-btn { width: 30px; height: 30px; flex: none }
+  .crow .icon-btn:disabled { opacity: .4; cursor: default }
+  /* the toggle is what gives way in a narrow panel (ellipsis), never Send */
+  .ctoggle { height: 26px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line-2); background: none; color: var(--ink-3); border-radius: 13px; padding: 0 10px; font-size: 12px }
+  .ctoggle:hover { color: var(--ink-2) }
+  .ctoggle[aria-pressed=true] { color: var(--brand-ink); border-color: var(--brand); background: var(--brand-tint) }
+  .ctoggle:disabled { opacity: .45; cursor: default }
+  .cfiles, .att { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; min-width: 0 }
+  .att-img { position: relative; width: 52px; height: 40px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line-2); display: block; flex: none }
+  .att-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block }
+  .att-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 26px; font: 500 11px var(--mono); color: var(--ink-2); background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; padding: 0 4px 0 7px; text-decoration: none }
+  a.att-file:hover { color: var(--ink); border-color: var(--ink-3) }
+  .att-file .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+  .att-file .sz { color: var(--ink-3); flex: none }
+  .att-file:not(:has(button)) { padding-right: 7px }
+  .att button { flex: none; border: 0; background: none; color: var(--ink-3); width: 18px; height: 18px; padding: 0; border-radius: 4px; line-height: 18px; font-size: 14px }
+  .att-img button { position: absolute; top: 2px; right: 2px; background: rgba(0, 0, 0, .72); color: #fff; width: 16px; height: 16px; line-height: 16px; font-size: 12px }
+  .att button:hover { color: var(--err) }
+  .composer .send { width: auto; height: 30px; flex: none; padding: 0 12px; border-radius: 8px; white-space: nowrap }
   .send { width: 100%; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 9px; background: var(--brand); color: #fff; font-weight: 600 }
   .send:hover { background: var(--brand-hover) }
   .send:disabled { background: var(--raise); color: var(--ink-3); cursor: default }
@@ -171,11 +214,28 @@
   .note .tools button:hover { color: var(--ink) }
   .note textarea { margin-top: 8px }
   .note .save { margin-top: 6px; display: flex; justify-content: flex-end; gap: 6px }
+  .note.me.pending { position: relative; margin: 0; background: transparent; border: 1px dashed var(--brand); border-radius: 12px 12px 4px 12px }
+  .note.me.pending .chip { padding: 1px 6px; margin-right: 58px }
+  .feed .qlink { align-self: flex-end; max-width: 88%; width: auto; margin: 0; border-color: var(--brand); border-radius: 12px 12px 4px 12px }
 
   .feed { display: flex; flex-direction: column; gap: 10px }
-  .me { align-self: flex-end; max-width: 88%; background: var(--brand-tint); border-radius: 12px 12px 4px 12px; padding: 8px 11px }
+  .me { align-self: flex-end; max-width: 88%; min-width: min(220px, 88%); background: var(--brand-tint); border-radius: 12px 12px 4px 12px; padding: 9px 12px 8px; display: flex; flex-direction: column; align-items: flex-start }
+  .me > * { max-width: 100% }
+  .me .meta, .me .plink { align-self: stretch }
+  .me .top { display: flex; align-items: center; gap: 6px; min-width: 0 }
+  .me .top .chip { min-width: 0 }
+  .me .att { margin-top: 8px }
   .me .chip { background: rgba(0, 0, 0, .22) }
-  .me .text { margin-top: 4px; white-space: pre-wrap; word-break: break-word }
+  .me .text { margin-top: 6px; line-height: 1.45; white-space: pre-wrap; word-break: break-word }
+  /* a preview's number, the same in the chat, on its card and in the archive */
+  .pnum { display: inline-grid; place-items: center; height: 19px; padding: 0 6px; border-radius: 6px; background: var(--brand); color: #fff; font: 700 11px var(--mono); flex: none; box-shadow: 0 1px 0 rgba(0, 0, 0, .25) }
+  .pcard h3 { display: flex; align-items: center; gap: 7px }
+  .pcard h3 > span:last-child { min-width: 0 }
+  .row .pnum { margin-right: 6px }
+  .plink { margin-top: 10px }
+  .plink .btn { width: 100%; height: 30px; font-size: 12.5px; white-space: nowrap }
+  .plink .pstate { font-size: 11.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px }
+  .plink .spin { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--pin); animation: pp-pulse 1.2s ease-in-out infinite }
   .me .meta { font-size: 11px; color: var(--ink-3); text-align: right; margin-top: 3px }
   .claude { max-width: 94%; padding-left: 10px; border-left: 2px solid var(--brand) }
   .claude .body { white-space: pre-wrap; word-break: break-word; color: var(--ink) }
@@ -198,9 +258,23 @@
   .thumb:hover::after { opacity: 1 }
   .pcard .in { padding: 10px 12px 12px }
   .pcard h3 { margin: 0; font-size: 13px; font-weight: 600 }
-  .pcard ul { margin: 4px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 12px }
-  .pcard li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-  .pcard li::before { content: '— '; color: var(--ink-3) }
+  /* notes pointed on this preview, waiting to be sent as its Modify */
+  .pcard.has-changes { border-color: var(--line-2) }
+  .qchanges { margin: 10px 0 0; padding: 8px; border-radius: 9px; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
+  .qchanges .h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2) }
+  .qchanges .h .ico { width: 13px; height: 13px; color: var(--brand-ink) }
+  .qchanges .note { margin: 0; background: var(--raise) }
+  .qlink { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px; padding: 9px 10px; border: 1px dashed var(--line-2); border-radius: 10px; background: none; color: var(--ink); text-align: left; font-size: 12.5px }
+  .qlink:hover { background: var(--raise) }
+  .qlink .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .qlink .n { color: var(--ink-3); font-size: 11.5px; flex: none }
+  .qlink .ico { width: 14px; height: 14px; color: var(--ink-3); flex: none }
+  .pcard .pmeta { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3) }
+  /* a card opened from the conversation: briefly marked so the eye finds it */
+  .pcard.flash { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); transition: box-shadow .3s }
+  /* what was asked: a quiet quoted list, each request up to two lines */
+  .pcard ul { margin: 8px 0 0; padding: 6px 0 6px 10px; list-style: none; color: var(--ink-2); font-size: 12px; line-height: 1.45; border-left: 2px solid var(--line-2); display: grid; gap: 4px }
+  .pcard li { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
   .pcard .state { font-size: 12px; color: var(--ink-3) }
   .thumb.wait { display: grid; place-items: center; cursor: default; color: var(--ink-3); font-size: 12px }
   .thumb.wait::after { content: none }
@@ -211,7 +285,7 @@
   /* a fixed-height button must never wrap: the status text beside it gives way instead */
   .acts .btn { flex: none; white-space: nowrap }
   .acts .state { min-width: 0; line-height: 1.3 }
-  .btn { height: 30px; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 0 12px; font-weight: 500; color: var(--ink-2) }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 0 12px; font-weight: 500; color: var(--ink-2) }
   .btn:hover { color: var(--ink); border-color: var(--ink-3) }
   .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600 }
   .btn.ok:hover { background: var(--ok-hover) }
@@ -232,64 +306,48 @@
   textarea { min-height: 64px }
   textarea::placeholder, input::placeholder { color: var(--ink-3) }
   textarea:focus, input:focus { outline: 0; border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint) }
-  .field { margin-top: 12px }
-  .field label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 5px } .req { color: var(--err) }
-  .drop { border: 1.5px dashed var(--line-2); border-radius: 10px; padding: 22px 12px; text-align: center; color: var(--ink-2); cursor: pointer }
-  .drop:hover, .drop.over { border-color: var(--brand); background: var(--brand-tint) }
-  .drop small { display: block; color: var(--ink-3); margin-top: 2px }
-  .shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px }
-  .shots:empty { display: none }
-  .shots div { position: relative; border-radius: 6px; overflow: hidden }
-  .shots img { display: block; width: 100%; height: 64px; object-fit: cover; object-position: top }
-  .shots button { position: absolute; top: 3px; right: 3px; border: 0; background: rgba(0, 0, 0, .7); color: #fff; border-radius: 5px; width: 20px; height: 20px; padding: 0; line-height: 20px }
-  .status { font-size: 12px; min-height: 18px; margin: 8px 0 0 } .status.ok { color: var(--ok-ink) } .status.err { color: var(--err) }
-  .back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--ink-3); padding: 0; margin-bottom: 10px }
-  .back:hover { color: var(--ink) }
   @media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr) 300px } }
 </style>
 </head>
 <body>
 <header>
-  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><defs><linearGradient id="pp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d6af8"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#pp-bg)"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#f5a524" stroke-opacity=".5" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="#f5a524"/><path d="M14.6 14.6l9.6 3.6-4.2 1.6-1.6 4.2z" fill="#ffffff" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+  <svg class="logo" viewBox="0 0 32 32" role="img" aria-label="Pinpoint"><title id="logo-title">Pinpoint</title><defs><linearGradient id="pp-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d6af8"/><stop offset="1" stop-color="#4338ca"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#pp-bg)"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#f5a524" stroke-opacity=".5" stroke-width="1.6"/><circle cx="12" cy="12" r="2.6" fill="#f5a524"/><path transform="translate(11.4 11.4) scale(.62)" d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" fill="#ffffff" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></svg>
   <span class="brand">Pinpoint</span>
-  <button type="button" class="back-app" id="back-app" hidden title="Close the preview and show the app"><svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>App</button>
+  <button type="button" class="back-app" id="back-app" hidden title="Close the preview and show the app"><i data-icon="back"></i>App</button>
   <div class="seg var-seg" id="var-seg" hidden role="group" aria-label="Variants"></div>
-  <span class="cap-info" id="cap-info" hidden><span id="cap-label"></span><button type="button" id="cap-again" title="Capture the same page again">Capture again</button></span>
+  <span class="cap-info" id="cap-info" hidden><span id="cap-label"></span><button type="button" id="cap-again" title="Connect to the same page again and take it fresh">Reconnect</button></span>
   <span class="grow"></span>
   <div class="seg" id="view-seg" hidden role="group" aria-label="Preview view">
     <button type="button" data-v="before" aria-pressed="false">Before</button><button type="button" data-v="after" aria-pressed="true">After</button><button type="button" data-v="slide" aria-pressed="false" title="Before over After, with a handle to drag">Slide</button><button type="button" data-v="split" aria-pressed="false" title="Before and After side by side">Split</button>
   </div>
   <button type="button" class="icon-btn" id="changes" hidden aria-pressed="false" title="Outline what changed">
-    <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 3"/></svg>
+    <i data-icon="changes"></i>
   </button>
   <button type="button" class="icon-btn" id="reload" title="Reload">
-    <svg class="ico" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+    <i data-icon="reload"></i>
   </button>
-  <button type="button" class="cap-btn" id="cap-btn" aria-haspopup="dialog" aria-expanded="false" title="Bring in a page from anywhere: a URL, a running app, or screenshots">
-    <svg class="ico" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Capture
+  <button type="button" class="cap-btn" id="cap-btn" aria-haspopup="dialog" aria-expanded="false" title="Connect a page from anywhere: a URL, a running app, or screenshots">
+    <i data-icon="plug"></i>Connect
   </button>
   <span class="divider"></span>
   <button type="button" class="point" id="point" aria-pressed="false" title="Click an element to add a note">
-    <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+    <i data-icon="pointer"></i>
     Point <kbd>Alt</kbd>
   </button>
 </header>
 
-<div class="cap-menu" id="cap-menu" hidden role="dialog" aria-label="Capture a page">
+<div class="cap-menu" id="cap-menu" hidden role="dialog" aria-label="Connect a page">
+  <div class="cap-now" id="cap-now"></div>
   <form class="cap-it" data-from="url">
-    <span class="ic"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>
+    <span class="ic"><i data-icon="globe"></i></span>
     <span><b>From a URL</b><small>Staging, production, any website: opened in Pinpoint's own browser.</small>
-      <span class="field"><input name="v" type="url" required placeholder="https://example.com/page" aria-label="Address to capture"><button class="go" type="submit">Capture</button></span></span>
+      <span class="field"><input name="v" type="url" required placeholder="https://example.com/page" aria-label="Address to connect"><button class="go" type="submit">Connect</button></span></span>
   </form>
   <form class="cap-it" data-from="port">
-    <span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg></span>
+    <span class="ic"><i data-icon="monitor"></i></span>
     <span><b>From a running app or browser</b><small>Anything started with a debugging port, like a desktop app or your own Chrome: captures what it shows now. <span title="Chrome / Edge / Electron: --remote-debugging-port=9222. WebView2 (Wails, Tauri): set WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 before starting it.">ⓘ</span></small>
-      <span class="field"><input name="v" type="number" min="1" max="65535" required placeholder="9222" aria-label="Debugging port"><button class="go" type="submit">Capture</button></span></span>
+      <span class="field"><input name="v" type="number" min="1" max="65535" required placeholder="9222" aria-label="Debugging port"><button class="go" type="submit">Connect</button></span></span>
   </form>
-  <button type="button" class="cap-it" id="cap-shots">
-    <span class="ic"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></span>
-    <span><b>Upload screenshots</b><small>For anything else: describe the change on top of a picture.</small></span>
-  </button>
   <div class="cap-recent" id="cap-recent"></div>
 </div>
 
@@ -297,18 +355,18 @@
   <section class="stage" id="stage" aria-label="App">
     <iframe id="frame" title="Your app"></iframe>
     <iframe id="frame-b" title="Before" hidden tabindex="-1"></iframe>
-    <div class="cmp-ui" id="cmp-ui" hidden><span class="cmp-label b">Before</span><span class="cmp-label a">After</span><div class="handle" id="handle" role="slider" aria-label="Compare" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i></i></div></div>
+    <div class="cmp-ui" id="cmp-ui" hidden><span class="cmp-label b">Before</span><span class="cmp-label a">After</span><div class="handle" id="handle" role="slider" aria-label="Compare" aria-valuemin="0" aria-valuemax="100" tabindex="0"><i><i data-icon="drag"></i></i></div></div>
     <div class="empty-stage" id="empty" hidden></div>
-    <div class="issue" id="issue" hidden role="status"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span class="txt"><b>Your app did not load through Pinpoint</b><span id="issue-text"></span></span><span class="acts"><button type="button" class="pri" id="issue-cap">Capture instead</button><button type="button" id="issue-x" title="Hide this">Dismiss</button></span></div>
+    <div class="issue" id="issue" hidden role="status"><i data-icon="alert"></i><span class="txt"><b>Your app did not load through Pinpoint</b><span id="issue-text"></span></span><span class="acts"><button type="button" class="pri" id="issue-cap">Connect instead</button><button type="button" id="issue-x" title="Hide this">Dismiss</button></span></div>
     <div class="overlay" id="overlay">
       <div class="hl" id="hl"><b id="hl-label"></b></div>
       <div class="box" id="box"></div>
       <div class="pop" id="pop" role="dialog" aria-label="Add a note">
-        <div class="pop-top"><span class="chip" id="pop-what"></span><span class="sp"></span><button type="button" class="icon-btn" id="pop-cancel" title="Cancel (Esc)" style="width:24px;height:24px"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="pop-top"><span class="chip" id="pop-what"></span><span class="sp"></span><button type="button" class="icon-btn" id="pop-cancel" title="Cancel (Esc)" style="width:24px;height:24px"><i data-icon="x"></i></button></div>
         <textarea id="pop-text" placeholder="What should change?"></textarea>
         <div class="pop-imgs" id="pop-imgs" hidden></div>
         <input type="file" id="pop-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
-        <div class="pop-foot"><button type="button" class="icon-btn pop-attach" id="pop-attach" title="Attach images (or paste / drop them here)" aria-label="Attach images"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><span class="opt-seg" title="Ask for 2 or 3 different variants of this change, instead of one preview"><span>Options</span><span class="seg" id="pop-opts" role="group" aria-label="Variants"><button type="button" data-n="0" aria-pressed="true">Off</button><button type="button" data-n="2" aria-pressed="false">2</button><button type="button" data-n="3" aria-pressed="false">3</button></span></span><span class="sp"></span><button type="button" class="btn pri" id="pop-add">Add</button></div>
+        <div class="pop-foot"><button type="button" class="icon-btn pop-attach" id="pop-attach" title="Attach images (or paste / drop them here)" aria-label="Attach images"><i data-icon="image"></i></button><span class="opt-seg" title="Ask for 2 or 3 different variants of this change, instead of one preview"><span>Options</span><span class="seg" id="pop-opts" role="group" aria-label="Variants"><button type="button" data-n="0" aria-pressed="true">Off</button><button type="button" data-n="2" aria-pressed="false">2</button><button type="button" data-n="3" aria-pressed="false">3</button></span></span><span class="sp"></span><button type="button" class="btn pri" id="pop-add">Add</button></div>
       </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -322,7 +380,19 @@
       <span class="sp"></span>
     </div>
     <div class="pbody" id="pbody"></div>
-    <div class="pfoot"><button type="button" class="send" id="send" disabled>Send to Agent</button></div>
+    <div class="pfoot">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="msg" rows="1" placeholder="Message the agent…" aria-label="Message the agent"></textarea>
+        <div class="cfiles" id="cfiles" hidden></div>
+        <input type="file" id="cfile" multiple hidden>
+        <div class="crow">
+          <button type="button" class="icon-btn" id="cattach" title="Attach images, PDFs or text files (or paste / drop them here)" aria-label="Attach files"><i data-icon="clip"></i></button>
+          <button type="button" class="ctoggle" id="cpage" aria-pressed="false" title="Send the page on the stage with this message, as a pin does, so a change it asks for can become a preview">Include page</button>
+          <span class="sp"></span>
+          <button type="submit" class="send" id="send" disabled>Send</button>
+        </div>
+      </form>
+    </div>
   </aside>
 </div>
 
@@ -350,20 +420,39 @@
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText)
     return r.json()
   }
-  const ICON = {
-    edit: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
-    trash: '<svg class="ico" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>',
-    send: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg>',
-    back: '<svg class="ico" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
-    target: '<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
+  // Lucide icons (lucide.dev, ISC licence) inlined as SVG paths: no package, and no character stands in for a shape
+  const LUCIDE = {
+    back: '<path d="m15 18-6-6 6-6"/>', // chevron-left
+    changes: '<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>', // square-dashed
+    reload: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>', // rotate-cw
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>', // camera
+    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', // plug
+    pointer: '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>', // mouse-pointer-2
+    target: '<circle cx="12" cy="12" r="10"/><path d="M22 12h-4"/><path d="M6 12H2"/><path d="M12 6V2"/><path d="M12 22v-4"/>', // crosshair
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>', // globe
+    monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/>', // monitor
+    image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>', // image
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>', // triangle-alert
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>', // x
+    clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>', // paperclip
+    edit: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>', // pencil
+    trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>', // trash-2
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>', // send
+    check: '<path d="M20 6 9 17l-5-5"/>', // check
+    arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>', // arrow-right
+    reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>', // rotate-ccw
+    drag: '<path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/>', // chevrons-left-right
   }
+  const ICON = Object.fromEntries(Object.entries(LUCIDE).map(([k, p]) => [k, `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`]))
+  // the page's markup names its icons (<i data-icon="camera"></i>); they are drawn from the table above
+  for (const el of document.querySelectorAll('i[data-icon]')) el.outerHTML = ICON[el.dataset.icon]
   const frame = $('#frame'), stage = $('#stage'), hl = $('#hl'), pop = $('#pop'), toastEl = $('#toast')
   let S = { items: [], notes: [], messages: [] }
   let current = 'app' // 'app' or a preview slug
   let panel = 'notes'
   let pointing = false, altDown = false
 
-  const toast = (t) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), 2200) }
+  const toast = (t, ms) => { toastEl.textContent = t; toastEl.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('on'), ms || 2200) }
   if (LM.app) { document.title = 'Pinpoint · ' + LM.app; $('#logo-title').textContent = 'Pinpoint · ' + LM.app }
 
   // ---------- what the stage shows ----------
@@ -400,7 +489,7 @@
     const src = srcFor(id)
     $('#empty').hidden = !!src
     if (!src) {
-      $('#empty').innerHTML = LM.source === 'screenshots' || LM.source === 'snapshot' ? '<div><b>Bring in a page</b>Use <b>Capture</b> above: a URL, a running app, or screenshots.</div>' : '<div><b>Nothing to show yet</b>The app appears here when it is ready. Meanwhile, <b>Capture</b> brings in a page from anywhere.</div>'
+      $('#empty').innerHTML = LM.source === 'screenshots' || LM.source === 'snapshot' ? '<div><b>Bring in a page</b>Use <b>Connect</b> above for a URL or a running app, or attach screenshots to a message.</div>' : '<div><b>Nothing to show yet</b>The app appears here when it is ready. Meanwhile, <b>Connect</b> brings in a page from anywhere.</div>'
       frame.removeAttribute('src')
     } else if (changedTab || !frame.getAttribute('src')) frame.src = src
     $('#view-seg').hidden = $('#changes').hidden = id === 'app' || isCap(id)
@@ -408,6 +497,7 @@
     $('#changes').setAttribute('aria-pressed', 'false')
     setCompare(null)
     drawTabs()
+    drawSend() // "Include page" needs a page on the stage
   }
   // previews open from the Previews panel; while one is open, the header's "App" goes back and its card is marked
   function drawTabs() {
@@ -426,7 +516,7 @@
     const cap = isCap(current) && capOf(current)
     $('#cap-info').hidden = !cap
     if (cap) {
-      $('#cap-label').textContent = 'Captured · ' + cap.label + ' · ' + (ago(cap.at) === 'now' ? 'just now' : ago(cap.at) + ' ago')
+      $('#cap-label').textContent = 'Connected · ' + cap.label + ' · ' + (ago(cap.at) === 'now' ? 'just now' : ago(cap.at) + ' ago')
       $('#cap-label').title = cap.url || (cap.port ? 'port ' + cap.port : cap.file)
       $('#cap-again').hidden = cap.from !== 'url' && cap.from !== 'port'
     }
@@ -628,7 +718,7 @@
     box.innerHTML = ''
     popImgs.forEach((s, i) => {
       const x = document.createElement('div')
-      x.innerHTML = '<img alt=""><button type="button" aria-label="Remove image">×</button>'
+      x.innerHTML = '<img alt=""><button type="button" aria-label="Remove image">' + ICON.x + '</button>'
       $('img', x).src = s.dataUrl
       $('img', x).title = s.name
       $('button', x).onclick = () => { popImgs.splice(i, 1); drawPopImgs(); $('#pop-text').focus() }
@@ -691,9 +781,9 @@
     } catch (err) { console.warn('pinpoint: could not capture the page', err) } finally { for (const m of marked) m.removeAttribute('data-pinpoint-pinned') }
     try {
       await api('notes', { method: 'POST', body: JSON.stringify(body) })
-      toast('Note added')
       closePop()
-      setPanel('notes')
+      const it = S.items.find((x) => x.slug === body.slug && x.status === 'pending')
+      if (it) { toast('Added to preview #' + numOf(it) + ' · Modify'); await refresh(true); openCard(it.slug) } else { toast('Note added'); setPanel('notes') }
     } catch (err) { toast('Could not save the note: ' + err.message) } finally { add.disabled = false; add.textContent = 'Add' }
   }
 
@@ -760,7 +850,7 @@
     const issue = current === 'app' ? (leftIssue || S.appIssue) : null
     const show = !!issue && issue.detail !== dismissed
     $('#issue').hidden = !show
-    if (show) $('#issue-text').textContent = issue.detail + ' Capture it from its URL, or from your own browser through a debugging port.'
+    if (show) $('#issue-text').textContent = issue.detail + ' Connect to it by its URL, or through your own browser with a debugging port.'
   }
   $('#issue-x').onclick = () => { dismissed = (leftIssue || S.appIssue)?.detail; drawIssue() }
   $('#issue-cap').onclick = () => {
@@ -781,7 +871,8 @@
     n.kind === 'area' ? `area · ${(n.elements || []).length} element${(n.elements || []).length === 1 ? '' : 's'}`
       : n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
       : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
-        : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}` : ''
+        : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}`
+        : n.kind === 'message' ? 'message' + (n.slug ? ' · on ' + n.slug : n.snapshot ? ' · with the page' : '') : ''
   const optsOf = (n) => (n.variants ? ' · ' + n.variants + ' options' : n.variant && n.kind !== 'action' ? ' · variant ' + n.variant.toUpperCase() : '')
   const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`
 
@@ -792,19 +883,8 @@
       <div class="tools"><button type="button" data-a="edit" title="Edit">${ICON.edit}</button><button type="button" data-a="rm" title="Remove">${ICON.trash}</button></div>`
     $('.text', el).textContent = n.note || (n.kind === 'action' ? '' : '')
     if (!n.note) $('.text', el).remove()
-    if (n.images?.length) {
-      const row = document.createElement('div')
-      row.className = 'note-imgs'
-      for (const f of n.images) {
-        const a = document.createElement('a')
-        a.href = '/__pinpoint/shots/' + encodeURIComponent(f.split('/').pop())
-        a.target = '_blank'; a.rel = 'noopener'; a.title = 'Open the image'
-        a.innerHTML = '<img alt="" loading="lazy">'
-        $('img', a).src = a.href
-        row.appendChild(a)
-      }
-      $('.tools', el).before(row)
-    }
+    const row = attachments(n)
+    if (row) $('.tools', el).before(row)
     $('.tools', el).onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return
       if (b.dataset.a === 'rm') { await api('notes/' + n.id, { method: 'DELETE' }); return refresh() }
@@ -820,51 +900,101 @@
     return el
   }
 
+  // a preview's number, given once by the server and never reused, so the chat and the Previews tab name it alike
+  const numOf = (it) => it.n || S.items.indexOf(it) + 1
+  const numTag = (it) => { const n = Number(numOf(it)) || 0; return `<span class="pnum" title="Preview #${n}">#${n}</span>` }
+  // the preview a note is about: the one it was pinned on, else the one the agent made from it (propose --ids)
+  const previewOf = (n) => (n.slug && S.items.find((x) => x.slug === n.slug)) || (n.kind === 'action' ? null : S.items.filter((x) => (x.notes || []).some((m) => m.id === n.id)).pop()) || null
+  // pins and areas queued on an open preview: they change that preview (the agent edits the same file), so they live on its card
+  const onPreview = (n) => n.status === 'queued' && n.kind !== 'action' && n.kind !== 'message' && !!n.slug && S.items.some((x) => x.slug === n.slug && x.status === 'pending')
+
+  // the preview the agent made from a note (propose --ids keeps the note's id): its state, and a way to it
+  function previewLink(it, n) {
+    const el = document.createElement('div')
+    el.className = 'plink'
+    if (it.status !== 'pending') { el.innerHTML = `<span class="pstate">Preview ${esc(it.status)}</span>`; return el }
+    if (!isReady(it)) { el.innerHTML = `<span class="pstate"><i class="spin" aria-hidden="true"></i>Preparing preview…</span>`; return el }
+    const nv = (it.variants || []).filter((v) => !v.discarded).length
+    // an answer about a preview (approve, modify, discard) only leads back to it; "ready" is for what the agent made
+    if (n?.kind === 'action') { el.innerHTML = `<button type="button" class="btn">Open preview${ICON.arrow}</button>`; $('button', el).onclick = () => openCard(it.slug); return el }
+    el.innerHTML = `<button type="button" class="btn ok">${nv ? nv + ' options ready' : 'Preview ready'}${ICON.arrow}</button>`
+    el.title = it.title || it.slug
+    $('button', el).onclick = () => openCard(it.slug)
+    return el
+  }
+  function openCard(slug) {
+    setPanel('previews')
+    const card = document.querySelector(`#pbody .pcard[data-slug="${CSS.escape(slug)}"]`)
+    if (!card) return
+    card.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    card.classList.add('flash')
+    setTimeout(() => card.classList.remove('flash'), 1800)
+  }
+
+  // each tab keeps where you left it; the conversation follows new messages only while you are at its end
+  const scrolls = {}
+  let shown = null
   function drawPanel() {
     const body = $('#pbody')
+    if (shown) scrolls[shown] = { top: body.scrollTop, end: body.scrollHeight - body.clientHeight - body.scrollTop < 40 }
+    shown = panel
+    renderPanel(body)
+    const at = scrolls[panel]
+    body.scrollTop = !at ? (panel === 'notes' ? body.scrollHeight : 0) : at.end && panel === 'notes' ? body.scrollHeight : at.top
+  }
+  function renderPanel(body) {
     body.innerHTML = ''
     const q = queued(), archive = S.items.filter((x) => x.status !== 'pending')
     $('#c-notes').textContent = q.length || ''
     $('#c-notes').classList.toggle('hot', q.length > 0)
     $('#c-previews').textContent = pending().length || ''
     $('#c-previews').classList.toggle('hot', pending().length > 0)
-    const send = $('#send')
-    send.disabled = !q.length
-    send.innerHTML = `${ICON.send} Send to Agent` + (q.length ? ` <span class="n">${q.length}</span>` : '')
-    send.title = q.length ? `Send ${q.length} note${q.length === 1 ? '' : 's'}` : 'Add a note first'
+    drawSend()
 
     if (panel === 'notes') {
       if (!S.notes.length && !S.messages.length) {
         body.innerHTML = `<div class="welcome"><div class="mark">${ICON.target}</div><b>Point at anything</b>Press <b style="display:inline;font-size:inherit">Point</b> or hold <kbd>Alt</kbd>, then click an element and say what should change.</div>`
         return
       }
-      if (q.length) {
-        body.insertAdjacentHTML('beforeend', '<div class="label">Ready to send</div>')
-        for (const n of q) body.appendChild(queuedCard(n))
-      }
-      // the conversation: what was sent and Claude's replies, oldest first like a chat
+      // one chat, oldest first: what was sent, the agent's replies, then what waits to be sent at the bottom
       const feed = [...S.notes.filter((n) => n.status !== 'queued').map((n) => ({ at: n.sent || n.created, n })), ...S.messages.map((m) => ({ at: m.at, m }))]
         .sort((a, b) => String(a.at).localeCompare(String(b.at))).slice(-60)
-      if (feed.length) {
-        body.insertAdjacentHTML('beforeend', '<div class="label">Conversation</div>')
-        const box = document.createElement('div'); box.className = 'feed'
-        for (const f of feed) {
-          const d = document.createElement('div')
-          if (f.n) {
-            d.className = 'me'
-            d.innerHTML = `${chip(where(f.n), f.n.route || '')}<div class="text"></div><div class="meta">${f.n.status === 'delivered' ? 'Seen' : 'Sent'} · ${esc(ago(f.at))}</div>`
-            $('.text', d).textContent = f.n.note || ''
-            if (!f.n.note) $('.text', d).remove()
-          } else {
-            d.className = 'claude'
-            d.innerHTML = `<div><div class="body"></div><div class="meta">Agent · ${esc(ago(f.at))}</div></div>`
-            $('.body', d).textContent = f.m.text
-          }
-          box.appendChild(d)
+      const box = document.createElement('div'); box.className = 'feed'
+      for (const f of feed) {
+        const d = document.createElement('div')
+        if (f.n) {
+          d.className = 'me'
+          const it = previewOf(f.n)
+          d.innerHTML = `<div class="top">${it ? numTag(it) : ''}${chip(where(f.n), f.n.route || '')}</div><div class="text"></div><div class="meta">${f.n.status === 'delivered' ? 'Seen' : 'Sent'} · ${esc(ago(f.at))}</div>`
+          $('.text', d).textContent = f.n.note || ''
+          if (!f.n.note) $('.text', d).remove()
+          const row = attachments(f.n)
+          if (row) $('.top', d).after(row)
+          if (it) $('.meta', d).before(previewLink(it, f.n))
+        } else {
+          d.className = 'claude'
+          d.innerHTML = `<div><div class="body"></div><div class="meta">Agent · ${esc(ago(f.at))}</div></div>`
+          $('.body', d).textContent = f.m.text
         }
-        body.appendChild(box)
-        if (!q.length) body.scrollTop = body.scrollHeight
+        box.appendChild(d)
       }
+      // not sent yet: chat bubbles you can still edit or remove; notes on a preview show as one row that opens its card
+      for (const n of q.filter((n) => !onPreview(n))) {
+        const c = queuedCard(n)
+        c.classList.add('me', 'pending')
+        c.insertAdjacentHTML('beforeend', '<div class="meta">Not sent yet</div>')
+        box.appendChild(c)
+      }
+      for (const it of S.items.filter((x) => q.some((n) => onPreview(n) && n.slug === x.slug))) {
+        const k = q.filter((n) => onPreview(n) && n.slug === it.slug).length
+        const b = document.createElement('button')
+        b.type = 'button'; b.className = 'qlink'
+        b.innerHTML = `${numTag(it)}<span class="t"></span><span class="n">${k} note${k === 1 ? '' : 's'} · not sent</span>${ICON.arrow}`
+        $('.t', b).textContent = it.title || it.slug
+        b.onclick = () => openCard(it.slug)
+        box.appendChild(b)
+      }
+      body.appendChild(box)
       return
     }
     if (panel === 'previews') {
@@ -880,13 +1010,12 @@
         a.className = 'row'; a.target = '_blank'; a.rel = 'noopener'
         a.href = '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html')
         a.title = it.status[0].toUpperCase() + it.status.slice(1)
-        a.innerHTML = `<i class="st ${esc(it.status)}"></i><span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
+        a.innerHTML = `<i class="st ${esc(it.status)}"></i>${numTag(it)}<span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
         $('.t', a).textContent = it.title || it.slug
         body.appendChild(a)
       }
       return
     }
-    if (panel === 'shot') body.appendChild(shotForm())
   }
 
   function previewCard(it) {
@@ -894,14 +1023,18 @@
     // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
     const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
     d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(fileOf(it))}"></iframe></button>
-      <div class="in"><h3></h3><ul></ul>
+      <div class="in"><h3></h3><p class="pmeta" hidden></p><ul aria-label="What you asked"></ul>
       <textarea hidden placeholder="What should change?"></textarea>
       <div class="acts"></div></div>`
-    $('h3', d).textContent = it.title || it.slug
+    $('h3', d).innerHTML = numTag(it) + '<span></span>'
+    $('h3 span:last-child', d).textContent = it.title || it.slug
     const all = it.variants || []
-    if (all.length) $('h3', d).insertAdjacentHTML('beforeend', '<span class="badge-n">' + all.length + ' options</span>')
+    const live = all.filter((v) => !v.discarded)
+    if (all.length) { const m = $('.pmeta', d); m.hidden = false; m.textContent = live.length + ' option' + (live.length === 1 ? '' : 's') + (isReady(it) ? ' · pick one, then approve it' : '') }
+    // what was asked, unless it only repeats the title
     const ul = $('ul', d)
-    for (const n of (it.notes || []).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text || ''; ul.appendChild(li) }
+    for (const n of (it.notes || []).filter((n) => (n.note || n.text) && (n.note || n.text).trim() !== (it.title || '').trim()).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text; ul.appendChild(li) }
+    if (!ul.children.length) ul.remove()
     if (!isReady(it)) {
       $('.thumb', d).outerHTML = '<div class="thumb wait"><span><i class="spin" aria-hidden="true"></i>' + (all.length ? 'Preparing ' + all.length + ' options…' : 'Preparing preview…') + '</span></div>'
       $('.acts', d).innerHTML = '<span class="state">' + (all.length ? 'The agent is making ' + all.length + ' options. You can open them once all are ready.' : 'The agent is making this change. You can open it once it is ready.') + '</span>'
@@ -914,17 +1047,26 @@
     if (all.length) {
       const row = document.createElement('div')
       row.className = 'vrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Variants')
-      row.innerHTML = all.map((v) => '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === picked?.id) + '"' + (v.discarded ? ' disabled title="Discarded"' : ' title="' + esc(v.label) + '"') + '><i>' + esc(v.id.toUpperCase()) + '</i>' + esc(v.label) + '</button>').join('')
+      row.innerHTML = all.map((v) => '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === picked?.id) + '"' + (v.discarded ? ' disabled title="Discarded"' : ' title="Show ' + esc(v.label) + '"') + '><i>' + esc(v.id.toUpperCase()) + '</i><span>' + esc(v.label) + '</span>' + (v.discarded ? '<small>discarded</small>' : v.id === picked?.id ? ICON.check : '') + '</button>').join('')
       row.onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b && !b.disabled) pickVariant(it.slug, b.dataset.id) }
       $('textarea', d).before(row)
     }
     const acts = $('.acts', d)
+    const mine = S.notes.filter((n) => onPreview(n) && n.slug === it.slug)
+    if (mine.length) {
+      const box = document.createElement('div')
+      box.className = 'qchanges'
+      box.innerHTML = `<div class="h">${ICON.edit}Modify · ${mine.length} note${mine.length === 1 ? '' : 's'}</div>`
+      for (const n of mine) box.appendChild(queuedCard(n))
+      acts.before(box)
+      d.classList.add('has-changes')
+    }
     if (answer) {
       const vnote = answer.variant ? ' ' + answer.variant.toUpperCase() : ''
       const done = ({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[answer.action] || answer.action) + (answer.action === 'modify' ? '' : vnote)
       const working = { approve: 'Agent is implementing it', modify: 'Agent is updating the preview', discard: 'Agent is archiving it' }[answer.action] || ''
-      acts.innerHTML = `<button type="button" class="btn ${answer.action === 'approve' ? 'ok' : ''}" disabled>${answer.action === 'approve' ? '✓ ' : ''}${esc(done)}</button>
-        <span class="state">${answer.status === 'queued' ? 'Sends with your notes' : esc(working)}</span><span class="sp"></span>
+      acts.innerHTML = `<button type="button" class="btn ${answer.action === 'approve' ? 'ok' : ''}" disabled>${answer.action === 'approve' ? ICON.check : ''}${esc(done)}</button>
+        ${answer.status === 'queued' ? '' : `<span class="state">${esc(working)}</span>`}<span class="sp"></span>
         ${answer.status === 'queued' ? '<button type="button" class="btn quiet undo">Undo</button>' : ''}`
       const u = $('.undo', acts)
       if (u) u.onclick = async () => { await api('notes/' + answer.id, { method: 'DELETE' }); refresh(true) }
@@ -946,62 +1088,170 @@
     return d
   }
 
-  // screenshots → one queued note; the form resets once it is queued
-  const shots = []
-  function shotForm() {
-    const f = document.createElement('form')
-    f.innerHTML = `<button type="button" class="back">${ICON.back} Notes</button>
-      <div class="drop" tabindex="0" role="button" aria-label="Add screenshots: click, drop or paste">Drop, paste or click to add screenshots<small>For screens the preview can't show · up to 6</small></div>
-      <input type="file" accept="image/*" multiple hidden><div class="shots"></div>
-      <div class="field"><label>What should change? <span class="req">*</span></label><textarea name="note"></textarea></div>
-      <div class="field"><label>Where in the app</label><input type="text" name="where" placeholder="e.g. Settings → Accounts"></div>
-      <div class="acts"><button type="submit" class="btn pri">Add to notes</button><button type="reset" class="btn quiet">Clear</button></div><p class="status"></p>`
-    $('.back', f).onclick = () => setPanel('notes')
-    const drop = $('.drop', f), file = $('input[type=file]', f), grid = $('.shots', f), st = $('.status', f)
-    const draw = () => { grid.innerHTML = ''; shots.forEach((s, i) => { const x = document.createElement('div'); x.innerHTML = '<img alt=""><button type="button" aria-label="Remove">×</button>'; $('img', x).src = s.dataUrl; $('button', x).onclick = () => { shots.splice(i, 1); draw() }; grid.appendChild(x) }) }
-    const add = async (files) => {
-      for (const fl of files) {
-        if (!fl.type.startsWith('image/') || shots.length >= 6) continue
-        shots.push({ name: (fl.name || 'pasted').replace(/\.[^.]+$/, ''), dataUrl: await shrink(fl) })
-      }
-      draw()
-    }
-    drop.onclick = () => file.click()
-    drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click() } }
-    file.onchange = () => { add([...file.files]); file.value = '' }
-    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over') }
-    drop.ondragleave = () => drop.classList.remove('over')
-    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); add([...e.dataTransfer.files]) }
-    f.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.items || [])].filter((x) => x.kind === 'file').map((x) => x.getAsFile()).filter(Boolean); if (fs.length) { e.preventDefault(); add(fs) } })
-    f.onreset = () => { shots.splice(0); draw(); st.textContent = '' }
-    f.onsubmit = async (e) => {
-      e.preventDefault()
-      const note = f.note.value.trim()
-      if (!note) { st.textContent = 'Say what should change.'; st.className = 'status err'; f.note.focus(); return }
-      try {
-        await api('shots', { method: 'POST', body: JSON.stringify({ note, where: f.where.value.trim(), images: shots }) })
-        f.reset(); toast('Added to notes')
-        setPanel('notes')
-      } catch (err) { st.textContent = err.message; st.className = 'status err' }
-    }
-    draw()
-    return f
-  }
   function shrink(fl) {
     return new Promise((res) => {
       const url = URL.createObjectURL(fl), img = new Image()
       img.onload = () => { const s = Math.min(1, 1400 / img.naturalWidth), c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.82)) }
+      img.onerror = () => { URL.revokeObjectURL(url); res(null) }
       img.src = url
     })
   }
 
-  $('#send').onclick = async () => {
-    const r = await api('send', { method: 'POST', body: '{}' })
-    toast(`Sent ${r.sent} note${r.sent === 1 ? '' : 's'}`)
-    refresh(true)
-  }
+  // ---------- the composer: a message to the agent, with files, sent together with the queued notes ----------
+  const IMG_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+  const DOC_EXT = LM.fileExt || [] // the server's list (serve.mjs FILE_EXT): one list, checked again there by content
+  const MAX_FILE = 10 * 1024 * 1024, MAX_IMAGE = 40 * 1024 * 1024, MAX_IMAGES = 4, MAX_FILES = 6
+  const MAX_SEND = 70 * 1024 * 1024 // encoded, all attachments of one message (the server takes 80 MB with the page)
+  const MAX_TEXT = 4000 // longer text goes as a .txt file, whole, and the note keeps its start
+  let reading = 0 // files still being read: Send waits for them
+  const DRAFT = 'pinpoint-draft:' + (LM.app || '')
+  // the draft survives a reload; storage can be off (a sandboxed or private window): then it just is not kept
+  const draft = { get: () => { try { return sessionStorage.getItem(DRAFT) } catch { return null } }, set: (v) => { try { v ? sessionStorage.setItem(DRAFT, v) : sessionStorage.removeItem(DRAFT) } catch {} } }
+  const msg = $('#msg'), composer = $('#composer'), cfiles = $('#cfiles')
+  const att = [] // { kind: 'image'|'file', name, size, type, dataUrl }
+  let sending = false
+  const fmtSize = (b) => (b < 1024 ? b + ' B' : b < 1024 * 1024 ? Math.round(b / 1024) + ' KB' : (b / 1024 / 1024).toFixed(1) + ' MB')
+  const extOf = (name) => (/\.([a-z0-9]+)$/i.exec(name || '')?.[1] || '').toLowerCase()
+  const hasDraft = () => !!msg.value.trim() || att.length > 0
 
-  // ---------- Capture: a page from a URL, a debugging port, or screenshots ----------
+  // one row of attachment chips: images as thumbnails, other files as name · size; removable while composing
+  function attachRow(list, onRemove) {
+    if (!list.length) return null
+    const row = document.createElement('div')
+    row.className = 'att'
+    list.forEach((a, i) => {
+      const el = document.createElement(a.href ? 'a' : 'span')
+      if (a.href) { el.href = a.href; el.target = '_blank'; el.rel = 'noopener'; el.title = 'Open ' + a.name }
+      else el.title = a.name
+      if (a.kind === 'image') { el.className = 'att-img'; el.innerHTML = '<img alt="">'; $('img', el).src = a.src }
+      else { el.className = 'att-file'; el.innerHTML = '<span class="nm"></span>' + (a.size != null ? '<span class="sz"></span>' : ''); $('.nm', el).textContent = a.name; if (a.size != null) $('.sz', el).textContent = fmtSize(a.size) }
+      if (onRemove) {
+        const x = document.createElement('button')
+        x.type = 'button'; x.innerHTML = ICON.x; x.setAttribute('aria-label', 'Remove ' + a.name)
+        x.onclick = (e) => { e.preventDefault(); onRemove(i) }
+        el.append(x)
+      }
+      row.append(el)
+    })
+    return row
+  }
+  // what a sent note carries: its images (in shots/) and files (in files/)
+  function attachments(n) {
+    const list = [
+      ...(n.images || []).map((f) => { const href = '/__pinpoint/shots/' + encodeURIComponent(f.split('/').pop()); return { kind: 'image', name: f.split('/').pop(), href, src: href } }),
+      ...(n.files || []).map((f) => ({ kind: 'file', name: String(f.name || f.path || '').split('/').pop().replace(/^[a-z0-9]+-\d+-/, ''), size: f.size, href: '/__pinpoint/files/' + encodeURIComponent(String(f.path || '').split('/').pop()) })),
+    ]
+    return attachRow(list)
+  }
+  function drawAtt() {
+    cfiles.innerHTML = ''
+    const row = attachRow(att.map((a) => ({ ...a, src: a.dataUrl })), (i) => { att.splice(i, 1); drawAtt(); msg.focus() })
+    if (row) cfiles.append(...row.childNodes)
+    cfiles.hidden = !att.length
+    $('#cattach').disabled = att.length >= MAX_FILES + MAX_IMAGES
+    drawSend()
+  }
+  const readAsDataUrl = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(f) })
+  async function addFiles(files) {
+    const refused = []
+    for (const f of [...files]) {
+      if (!f) continue
+      const isImg = IMG_TYPES.includes(f.type)
+      if (!isImg && !DOC_EXT.includes(extOf(f.name))) { refused.push(`${f.name || 'that file'}: not an image, PDF or text file`); continue }
+      if (f.size > (isImg ? MAX_IMAGE : MAX_FILE)) { refused.push(`${f.name}: over ${isImg ? 40 : 10} MB`); continue }
+      if (isImg && att.filter((a) => a.kind === 'image').length >= MAX_IMAGES) { refused.push(`up to ${MAX_IMAGES} images on a message`); continue }
+      if (!isImg && att.filter((a) => a.kind === 'file').length >= MAX_FILES) { refused.push(`up to ${MAX_FILES} files on a message`); continue }
+      if (!f.size) { refused.push(`${f.name}: empty`); continue }
+      reading++; drawSend()
+      const dataUrl = await (isImg ? shrink(f) : readAsDataUrl(f)).finally(() => { reading--; drawSend() })
+      if (!dataUrl) { refused.push(`${f.name}: could not be read`); continue }
+      if (att.reduce((t, a) => t + a.dataUrl.length, 0) + dataUrl.length > MAX_SEND) { refused.push(`${f.name}: too much for one message (70 MB)`); continue }
+      att.push({ kind: isImg ? 'image' : 'file', name: f.name || (isImg ? 'pasted image' : 'file'), size: f.size, type: f.type, dataUrl })
+    }
+    if (refused.length) toast([...new Set(refused)].join(' · '))
+    drawAtt()
+  }
+  function fit() { msg.style.height = 'auto'; msg.style.height = Math.min(msg.scrollHeight, 160) + 'px' }
+  // the one button: the message (if any) and every queued note go to the agent together
+  function drawSend() {
+    const send = $('#send')
+    const q = queued().length, n = q + (hasDraft() ? 1 : 0)
+    send.disabled = sending || reading > 0 || !n
+    send.innerHTML = `${ICON.send} ${sending ? 'Sending…' : 'Send'}` + (n && !sending ? ` <span class="n">${n}</span>` : '')
+    send.title = reading ? 'Reading the files…' : !n ? 'Write a message or add a note first' : hasDraft() ? (q ? `Send this message and ${q} note${q === 1 ? '' : 's'}` : 'Send this message') : `Send ${q} note${q === 1 ? '' : 's'}`
+    const page = $('#cpage')
+    page.disabled = !frame.getAttribute('src')
+    if (page.disabled) page.setAttribute('aria-pressed', 'false')
+  }
+  async function send() {
+    if (sending) return
+    const text = msg.value.trim()
+    if (reading || (!hasDraft() && !queued().length)) return
+    const sentAtt = att.slice(), warn = []
+    sending = true; drawSend()
+    try {
+      if (hasDraft()) {
+        const w = frame.contentWindow
+        const body = {
+          kind: 'message', note: text, page: current === 'app' ? 'app' : current,
+          route: current === 'app' ? routeOf(w) : undefined, slug: current !== 'app' && !isCap(current) ? current : undefined,
+          images: sentAtt.filter((a) => a.kind === 'image').map((a) => ({ name: a.name.replace(/\.[^.]+$/, ''), dataUrl: a.dataUrl })),
+          files: sentAtt.filter((a) => a.kind === 'file').map((a) => ({ name: a.name, dataUrl: a.dataUrl })),
+        }
+        // a long paste (a stack trace, a log) goes whole as a file; the note keeps its start
+        if (text.length > MAX_TEXT) {
+          const bytes = new TextEncoder().encode(text)
+          let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+          body.files.unshift({ name: 'message.txt', dataUrl: 'data:text/plain;base64,' + btoa(bin) })
+          body.note = text.slice(0, 600) + '\n… (the whole message, ' + text.length + ' characters, is the attached message.txt)'
+        }
+        if ($('#cpage').getAttribute('aria-pressed') === 'true') {
+          try { body.capture = await window.pinpointCapture(w) } catch (err) { warn.push('the page could not be included'); console.warn('pinpoint:', err) }
+        }
+        // a file the server would not keep (renamed binary, over 10 MB): the rest still goes, and the person is told
+        const saved = await api('notes', { method: 'POST', body: JSON.stringify(body) })
+        if (saved.refused?.length) warn.push('not attached: ' + saved.refused.join(', '))
+        // a sent message clears the composer; "Include page" is a choice per message
+        // only what was sent leaves the composer: text typed or files added meanwhile stay
+        if (msg.value.trim() === text) { msg.value = ''; draft.set('') }
+        for (const a of sentAtt) { const i = att.indexOf(a); if (i !== -1) att.splice(i, 1) }
+        $('#cpage').setAttribute('aria-pressed', 'false'); fit(); drawAtt()
+      }
+      const r = await api('send', { method: 'POST', body: '{}' })
+      toast(`Sent ${r.sent} ${r.sent === 1 ? 'item' : 'items'} to the agent` + (warn.length ? ' · ' + warn.join(' · ') : ''), warn.length ? 7000 : 0)
+      setPanel('notes')
+    } catch (err) {
+      toast('Could not send: ' + err.message)
+    } finally {
+      sending = false; drawSend(); refresh(true)
+    }
+  }
+  composer.onsubmit = (e) => { e.preventDefault(); send() }
+  msg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (hasDraft()) send() } })
+  msg.addEventListener('input', () => { fit(); drawSend(); draft.set(msg.value) })
+  $('#cattach').onclick = () => $('#cfile').click()
+  $('#cfile').onchange = (e) => { addFiles(e.target.files); e.target.value = '' }
+  // back to the text after a click, so Enter sends instead of flipping the toggle again
+  $('#cpage').onclick = (e) => { e.currentTarget.setAttribute('aria-pressed', String(e.currentTarget.getAttribute('aria-pressed') !== 'true')); if (e.detail) msg.focus() }
+  // Ctrl+V with a screenshot on the clipboard: in the message box, or anywhere that is not another text field or the pin popup
+  let pasted = 0
+  const pastedFiles = (e) => [...(e.clipboardData?.items || [])].filter((x) => x.kind === 'file').map((x) => x.getAsFile()).filter(Boolean)
+    .map((f) => /^image\.\w+$/.test(f.name) || !f.name ? new File([f], `screenshot-${new Date().toISOString().slice(11, 19).replace(/:/g, '')}-${++pasted}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }) : f)
+  document.addEventListener('paste', (e) => {
+    const t = e.target
+    if (pop.contains(t) || (!composer.contains(t) && t.closest?.('input, textarea, [contenteditable]'))) return
+    if (t === msg && e.clipboardData?.types.includes('text/plain')) return
+    const fs = pastedFiles(e)
+    if (!fs.length) return
+    e.preventDefault(); addFiles(fs); msg.focus()
+  })
+  composer.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); composer.classList.add('drop') } })
+  composer.addEventListener('dragleave', (e) => { if (!composer.contains(e.relatedTarget)) composer.classList.remove('drop') })
+  composer.addEventListener('drop', (e) => { composer.classList.remove('drop'); if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files) } })
+  msg.value = draft.get() || ''
+  fit()
+
+  // ---------- Connect: a page from a URL or a debugging port ----------
   const capMenu = $('#cap-menu'), capBtn = $('#cap-btn')
   function openCapMenu() {
     const r = capBtn.getBoundingClientRect()
@@ -1011,31 +1261,57 @@
     const url = $('form[data-from=url] input', capMenu), port = $('form[data-from=port] input', capMenu)
     if (!url.value && d.url) url.value = d.url
     if (!port.value && d.port) port.value = d.port
+    drawNow()
     const recent = (S.captures || []).slice(0, 5)
     $('#cap-recent').innerHTML = recent.length ? '<hr><div class="h">Recent</div>' + recent.map((c) => '<button type="button" data-id="' + esc(c.id) + '"><span>' + esc(c.label) + '</span><span>' + esc(ago(c.at)) + '</span></button>').join('') : ''
     capMenu.hidden = false
     capBtn.setAttribute('aria-expanded', 'true')
+  }
+  // the project's own page (dev server or build), else the address or port it last connected to
+  function defaultSource() {
+    const d = S.captureDefaults || {}
+    if (S.devUrl) return { kind: 'Dev server', label: S.devUrl.replace(/^https?:\/\//, ''), icon: 'monitor', go: () => show('app') }
+    if (S.hasBuild) return { kind: 'Your app, built', label: LM.app || 'Your app', icon: 'monitor', go: () => show('app') }
+    if (d.url) return { kind: 'Address', label: d.url.replace(/^https?:\/\//, ''), icon: 'globe', go: () => capture('url', d.url) }
+    if (d.port) return { kind: 'Debugging port', label: 'port ' + d.port, icon: 'monitor', go: () => capture('port', d.port) }
+    return null
+  }
+  function drawNow() {
+    const def = defaultSource(), cap = isCap(current) ? capOf(current) : null
+    const now = cap ? { kind: cap.from === 'url' ? 'Address' : 'Running app', label: cap.label, icon: cap.from === 'url' ? 'globe' : 'monitor' } : def
+    const box = $('#cap-now')
+    // one line: what is connected, and a small way back to the default when something else is
+    box.innerHTML = ICON[now?.icon || 'plug'] + '<span class="tx"><b></b><small></small></span>'
+    $('b', box).textContent = now ? now.label : 'Nothing connected'
+    $('small', box).textContent = now ? now.kind + (cap ? ' · ' + (ago(cap.at) === 'now' ? 'just now' : ago(cap.at) + ' ago') : def ? ' · default' : '') : 'Connect a page below'
+    box.title = now ? now.label : ''
+    if (cap && def) {
+      const r = document.createElement('button')
+      r.type = 'button'; r.className = 'reset'; r.title = 'Back to the default: ' + def.kind + ' · ' + def.label
+      r.innerHTML = ICON.reset + 'Reset'
+      r.onclick = () => { closeCapMenu(); def.go() }
+      box.appendChild(r)
+    }
   }
   function closeCapMenu() { capMenu.hidden = true; capBtn.setAttribute('aria-expanded', 'false') }
   capBtn.onclick = () => (capMenu.hidden ? openCapMenu() : closeCapMenu())
   document.addEventListener('pointerdown', (e) => { if (!capMenu.hidden && !capMenu.contains(e.target) && !capBtn.contains(e.target)) closeCapMenu() })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !capMenu.hidden) closeCapMenu() })
   $('#cap-recent').onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) { closeCapMenu(); show('cap:' + b.dataset.id) } }
-  $('#cap-shots').onclick = () => { closeCapMenu(); setPanel('shot') }
   let capturing = false
   async function capture(from, value) {
     if (capturing) return
     capturing = true
     const buttons = [...capMenu.querySelectorAll('button'), $('#cap-again')]
     for (const b of buttons) b.disabled = true
-    toast('Capturing…')
+    toast('Connecting…')
     try {
       const cap = await api('capture', { method: 'POST', body: JSON.stringify(from === 'url' ? { from, url: value } : { from, port: Number(value) }) })
       closeCapMenu()
       await refresh(true)
       current = null // the same capture id never repeats, but make sure the frame loads
       show('cap:' + cap.id)
-      toast('Captured')
+      toast('Connected')
     } catch (e) { toast(String(e.message || e)) } finally {
       capturing = false
       for (const b of buttons) b.disabled = false

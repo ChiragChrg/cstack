@@ -5,6 +5,7 @@
 //   /__pinpoint/p/<f>      a proposal (.pinpoint/<slug>.html); /__pinpoint/snaps/<f> a captured page
 // The app and the workspace share one origin, so the workspace reaches into the app's frame directly: nothing is
 // injected into the app. Writes need the per-run token the workspace page carries and a same-origin request.
+import { isUtf8 } from 'node:buffer'
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
@@ -77,7 +78,10 @@ function readBody(req) {
     let size = 0
     req.on('data', (c) => {
       size += c.length
-      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy() } else chunks.push(c)
+      if (size > MAX_BODY) {
+        // answer 413 instead of dropping the socket, so the workspace can say why; the rest of the body is drained
+        if (!chunks.over) { chunks.over = true; chunks.length = 0; reject(Object.assign(new Error('too much at once: over 80 MB'), { status: 413 })) }
+      } else chunks.push(c)
     })
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
     req.on('error', reject)
@@ -109,7 +113,7 @@ function pick(body) {
 
 /**
  * What the workspace shows as the app: the dev server (proxied, live reload) when there is one, else the build in
- * .pinpoint/app/. Pages from anywhere else (a URL, a debugging port, screenshots) come in through Capture.
+ * .pinpoint/app/. Pages from anywhere else (a URL, a debugging port) come in through Connect.
  */
 export function appMode(cfg, wanted) {
   const mode = wanted || (cfg.dev?.url ? 'dev' : 'build')
@@ -198,17 +202,52 @@ export const captureDefaults = (cfg) => ({ url: cfg.capture?.url || null, port: 
 const CAPTURES_KEPT = 12
 const NOTE_IMAGES = 4
 
-/** Images sent as data URLs (png, jpeg, webp), saved in .pinpoint/shots/; the note keeps only their paths. */
+/** Images sent as data URLs (png, jpeg, webp, gif), saved in .pinpoint/shots/; the note keeps only their paths. */
 function saveImagesIn(p, id, list, max = 6) {
   const out = []
   for (const [i, img] of (Array.isArray(list) ? list : []).slice(0, max).entries()) {
-    const mm = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(img?.dataUrl || ''))
+    const mm = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/=]+)$/.exec(String(img?.dataUrl || ''))
     if (!mm) continue
     const name = `${id}-${i + 1}-${safeName(img.name) || 'shot'}.${mm[1] === 'jpeg' ? 'jpg' : mm[1]}`
     writeFileSync(join(ensureDir(p.shots), name), Buffer.from(mm[2], 'base64'))
     out.push(`.pinpoint/shots/${name}`)
   }
   return out
+}
+
+// files on a message: a PDF or a text file (code, logs, data, docs), 10 MB each, 6 at most. The workspace gets this list.
+export const FILE_EXT = new Set('pdf txt md markdown json jsonc csv tsv log html htm css scss less svg xml yaml yml toml ini js mjs cjs ts mts cts jsx tsx vue svelte astro py rb go rs java kt swift c h cc cpp hpp cs php sh ps1 sql graphql prisma diff patch'.split(' '))
+export const FILE_MAX = 10 * 1024 * 1024
+const NOTE_FILES = 6
+/**
+ * Files sent as data URLs, checked by what they hold and not by their name (a PDF starts with %PDF-, anything else
+ * must be UTF-8 text with no NUL byte), saved in .pinpoint/files/. The note keeps each one's path, name, type and size;
+ * refused files are reported back by name with the reason.
+ */
+function saveFilesIn(p, id, list) {
+  const saved = [], refused = []
+  for (const [i, f] of (Array.isArray(list) ? list : []).slice(0, NOTE_FILES).entries()) {
+    const name = String(f?.name || '').slice(0, 120)
+    const ext = (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase()
+    const mm = /^data:[^;,]*(?:;[^;,]*)*;base64,([A-Za-z0-9+/=]*)$/.exec(String(f?.dataUrl || ''))
+    if (!FILE_EXT.has(ext)) { refused.push(`${name || 'a file'}: not a PDF or text file`); continue }
+    if (!mm) { refused.push(`${name}: could not be read`); continue }
+    let buf = Buffer.from(mm[1], 'base64')
+    // UTF-16 with a byte-order mark (what PowerShell's `>` writes) is text too: kept as UTF-8
+    if (ext !== 'pdf' && buf.length >= 2 && ((buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff))) {
+      const body = Buffer.from(buf.subarray(2))
+      if (buf[0] === 0xfe) body.swap16()
+      buf = Buffer.from(body.toString('utf16le'), 'utf8')
+    }
+    if (!buf.length) { refused.push(`${name}: empty`); continue }
+    if (buf.length > FILE_MAX) { refused.push(`${name}: over 10 MB`); continue }
+    const pdf = ext === 'pdf'
+    if (pdf ? buf.subarray(0, 5).toString('latin1') !== '%PDF-' : buf.includes(0) || !isUtf8(buf)) { refused.push(`${name}: not ${pdf ? 'a PDF' : 'a text file'}`); continue }
+    const file = `${id}-${i + 1}-${safeName(name.replace(/\.[^.]+$/, '')) || 'file'}.${ext}`
+    writeFileSync(join(ensureDir(p.files), file), buf)
+    saved.push({ path: `.pinpoint/files/${file}`, name: name.replace(/[\r\n]/g, ' '), type: pdf ? 'pdf' : ext, size: buf.length })
+  }
+  return { saved, refused }
 }
 
 export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, startDev = true } = {}) {
@@ -259,7 +298,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
   })
 
   const workspace = () => readFileSync(join(TEMPLATES, 'workspace.html'), 'utf8')
-    .replace('/*PINPOINT_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build' }).replace(/</g, '\\u003c')};`)
+    .replace('/*PINPOINT_BOOT*/', () => `window.__LM = ${JSON.stringify({ token, app: cfg.name || '', source: cfg.source || 'build', fileExt: [...FILE_EXT] }).replace(/</g, '\\u003c')};`)
 
   const server = createServer(async (req, res) => {
     try {
@@ -296,7 +335,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       if (!extname(path)) return sendFile(res, join(p.app, 'index.html')) // a path router's URL
       res.writeHead(404); res.end('not found')
     } catch (e) {
-      json(res, 500, { error: String(e?.message || e) })
+      json(res, e?.status || 500, { error: String(e?.message || e) })
     }
   })
 
@@ -304,6 +343,15 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     if (path === '/id') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(serverId(p.root)) }
     if (path === '/' || path === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(workspace()) }
     if (path === '/capture.js') return sendFile(res, join(TEMPLATES, 'capture.js'))
+    // a file on a message: never run as a page here (it could be HTML or SVG): plain text, or the PDF, sandboxed
+    if (path.startsWith('/files/')) {
+      const f = inside(p.files, path.slice('/files/'.length))
+      if (!f || !existsSync(f) || !statSync(f).isFile()) { res.writeHead(404); return res.end('not found') }
+      const pdf = f.toLowerCase().endsWith('.pdf')
+      return sendFile(res, f, pdf
+        ? { 'Content-Type': 'application/pdf', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' }
+        : { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox', 'Content-Disposition': 'inline' })
+    }
     for (const [prefix, dir, onlyHtml] of [['/p/', p.dir, true], ['/snaps/', p.snaps, false], ['/shots/', p.shots, false]]) {
       if (!path.startsWith(prefix)) continue
       const f = inside(dir, path.slice(prefix.length))
@@ -339,13 +387,16 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       }
       // images the person attached to the note (pasted, dropped or picked in its popup)
       const images = body.kind === 'action' ? [] : saveImages(id, body.images, NOTE_IMAGES)
-      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}), ...(images.length ? { images } : {}) }
+      // files: only on a message
+      const { saved: files, refused } = body.kind === 'message' ? saveFilesIn(p, id, body.files) : { saved: [], refused: [] }
+      const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) }
+      if (note.kind === 'message' && !note.note && !images.length && !files.length && !snapshot) return json(res, 400, { error: refused.length ? 'Nothing to send: ' + refused.join(' · ') : 'An empty message' })
       updateState(p, (s) => {
         // one queued answer per preview: a changed mind replaces it
         if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
         s.notes.push(note)
       })
-      return json(res, 200, note)
+      return json(res, 200, refused.length ? { ...note, refused } : note)
     }
     const m = /^\/api\/notes\/([a-z0-9]+)$/.exec(path)
     if (m && (req.method === 'PATCH' || req.method === 'DELETE')) {
@@ -357,6 +408,13 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
         s.notes[i] = { ...s.notes[i], note: String(body.note ?? s.notes[i].note).slice(0, 4000) }
         return s.notes[i]
       })
+      if (out && req.method === 'DELETE') {
+        // what only this note used: its page, images and files
+        for (const rel of [out.snapshot, ...(out.images || []), ...(out.files || []).map((f) => f.path)]) {
+          const f = rel && inside(p.dir, String(rel).replace(/^\.pinpoint[\\/]/, ''))
+          if (f && existsSync(f)) rmSync(f, { force: true })
+        }
+      }
       return out ? json(res, 200, out) : json(res, 404, { error: 'not a queued note' })
     }
     // screenshots: saved as files, the note carries only their paths
@@ -373,7 +431,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     if (path === '/api/capture' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req))
       const from = body.from === 'port' ? 'port' : body.from === 'url' ? 'url' : null
-      if (!from) return json(res, 400, { error: 'Capture from a URL or a debugging port' })
+      if (!from) return json(res, 400, { error: 'Connect to a URL or a debugging port' })
       const url = from === 'url' ? String(body.url || '').trim() : null
       const cport = from === 'port' ? Number(body.port) : null
       if (from === 'url' && !/^https?:\/\/\S{1,2000}$/.test(url)) return json(res, 400, { error: 'Enter a web address starting with http:// or https://' })

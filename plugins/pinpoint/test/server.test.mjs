@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { paths, readState, writeState, updateState, setVariantStatus } from '../scripts/lib/core.mjs'
+import { paths, readState, writeState, updateState, setVariantStatus, upsertItem } from '../scripts/lib/core.mjs'
 import { proposalHtml, propose, parseNotes, parseVariants, breakTags, externalize, excerpt, exportHtml, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
@@ -202,7 +202,7 @@ test('server: the app at / with an index fallback, the workspace at /__pinpoint/
     assert.equal((await fetch(base + '/assets/missing.js')).status, 404)
     assert.notEqual(await (await fetch(base + '/..%2f..%2fconfig.json')).text(), '{}')
     const ws = await (await fetch(base + '/__pinpoint/')).text()
-    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build"\}/)
+    assert.match(ws, /window\.__LM = \{"token":"[0-9a-f]{32}","app":"demo","source":"build","fileExt":\["pdf","txt",/)
     assert.match(await (await fetch(base + '/__pinpoint/capture.js')).text(), /async function pinpointCapture\(win\)/)
   } finally {
     server.close()
@@ -504,4 +504,101 @@ test('state is only written when it changes, and a draft preview opens up on rea
   assert.deepEqual(readState(p).items.map((x) => x.ready), [true, false, undefined])
   assert.match(run('reply', 'Preview ready'), /ready: b/)
   assert.deepEqual(readState(p).items.map((x) => x.ready), [true, true, undefined])
+})
+
+test('every preview keeps one number, and no number is given twice, even after a preview is removed', () => {
+  const p = paths(mkdtempSync(join(tmpdir(), 'pinpoint-')))
+  // a state from before numbering: its previews are numbered in list order
+  writeState(p, { items: [{ slug: 'a', status: 'pending' }, { slug: 'b', status: 'implemented' }] })
+  assert.deepEqual(readState(p).items.map((x) => x.n), [1, 2])
+  updateState(p, (s) => { upsertItem(s, { slug: 'c', title: 'C' }) })
+  updateState(p, (s) => { upsertItem(s, { slug: 'a', title: 'A again', n: 99 }) }) // an update keeps its number
+  updateState(p, (s) => { s.items = s.items.filter((x) => x.slug !== 'c') })
+  updateState(p, (s) => { upsertItem(s, { slug: 'd', title: 'D' }) })
+  const n = Object.fromEntries(readState(p).items.map((x) => [x.slug, x.n]))
+  assert.deepEqual(n, { a: 1, b: 2, d: 4 }) // 3 went to c and is not reused
+})
+
+test('server: a message keeps PDFs and text files (checked by content), refuses the rest by name, and serves them inertly', async () => {
+  const { p, server, base, post } = await serve()
+  const data = (buf, type = 'application/octet-stream') => `data:${type};base64,${Buffer.from(buf).toString('base64')}`
+  try {
+    const r = await post('notes', { kind: 'message', note: 'see the guide and the log', files: [
+      { name: 'Brand Guide.pdf', dataUrl: data('%PDF-1.7 tiny', 'application/pdf') },
+      { name: 'errors.log', dataUrl: data('12:00 owners timed out\n') },
+      { name: 'page.html', dataUrl: data('<script>alert(1)</script>', 'text/html') },
+      { name: 'tool.exe', dataUrl: data('MZ') },
+      { name: 'fake.pdf', dataUrl: data('not a pdf') },
+      { name: 'binary.txt', dataUrl: data(Buffer.from([0x41, 0, 0x42])) },
+      { name: 'empty.md', dataUrl: data('') },
+    ] })
+    assert.equal(r.status, 200)
+    const note = await r.json()
+    assert.deepEqual(note.files.map((f) => [f.name, f.type]), [['Brand Guide.pdf', 'pdf'], ['errors.log', 'log'], ['page.html', 'html']])
+    assert.deepEqual(note.refused.map((x) => x.split(':')[0]), ['tool.exe', 'fake.pdf', 'binary.txt'])
+    for (const f of note.files) assert.ok(existsSync(join(p.root, f.path)), f.path)
+    assert.ok(!('refused' in readState(p).notes[0]), 'refusals are told to the person, not stored')
+    // an HTML file is shown as text, never run on the workspace's origin
+    const html = await fetch(base + '/__pinpoint/files/' + note.files[2].path.split('/').pop())
+    assert.equal(html.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.equal(html.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(html.headers.get('content-security-policy'), 'sandbox')
+    assert.equal((await fetch(base + '/__pinpoint/files/..%2fstate.json')).status, 404)
+    // files only ride on a message, and a message with nothing in it is refused
+    const pin = await (await post('notes', { kind: 'pin', note: 'x', tag: 'p', files: [{ name: 'a.txt', dataUrl: data('hi') }] })).json()
+    assert.equal(pin.files, undefined)
+    assert.equal((await post('notes', { kind: 'message', note: '', files: [{ name: 'tool.exe', dataUrl: data('MZ') }] })).status, 400)
+  } finally {
+    server.close()
+  }
+})
+
+test('wait: a MESSAGE lists its files as paths (never their text) and points at message.md', () => {
+  const root = tmp()
+  execFileSync('git', ['init', '-q'], { cwd: root })
+  const p = paths(root)
+  mkdirSync(p.dir, { recursive: true })
+  writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
+  writeState(p, { items: [], messages: [], notes: [
+    { id: 'n1', status: 'sent', kind: 'message', note: 'use the guide colours', files: [{ path: '.pinpoint/files/n1-1-brand-guide.pdf', name: 'Brand Guide.pdf', type: 'pdf', size: 2400000 }, { path: '.pinpoint/files/n1-2-errors.log', name: 'errors.log', type: 'log', size: 154 }] },
+    { id: 'n2', status: 'sent', kind: 'message', note: 'thanks' },
+  ] })
+  const out = execFileSync(process.execPath, [CLI, 'wait', '--timeout', '0'], { cwd: root, encoding: 'utf8' })
+  assert.match(out, /MESSAGE   \(id n1\)/)
+  assert.match(out, /file: \.pinpoint\/files\/n1-1-brand-guide\.pdf \(pdf, 2\.3 MB, "Brand Guide\.pdf"\)/)
+  assert.match(out, /file: \.pinpoint\/files\/n1-2-errors\.log \(log, 154 B\)/)
+  assert.match(out, /how to handle a MESSAGE with files or the page: read .*message\.md/)
+  assert.ok(out.length <= 900, `two messages printed ${out.length} characters`)
+  // a plain message brings no reference file
+  writeState(p, { items: [], messages: [], notes: [{ id: 'n3', status: 'sent', kind: 'message', note: 'hi' }] })
+  assert.ok(!execFileSync(process.execPath, [CLI, 'wait', '--timeout', '0'], { cwd: root, encoding: 'utf8' }).includes('how to handle'))
+})
+
+test('propose --ids: a message sent with the page becomes a preview of that page', async () => {
+  const p = paths(tmp())
+  mkdirSync(p.snaps, { recursive: true })
+  writeFileSync(join(p.snaps, 'pin-n1.html'), '<!doctype html><html><head><title>t</title></head><body><main><h1>Projects</h1></main></body></html>')
+  writeState(p, { items: [], messages: [], notes: [{ id: 'n1', status: 'sent', kind: 'message', note: 'make the heading bigger', route: '#/projects', snapshot: '.pinpoint/snaps/pin-n1.html' }] })
+  const r = await propose(p, {}, { title: 'Projects: bigger heading', ids: 'n1' })
+  assert.ok(existsSync(r.file))
+  assert.equal(readState(p).items[0].notes[0].id, 'n1')
+})
+
+test('server: UTF-16 text (PowerShell `>`) is kept as UTF-8, a PDF opens unsandboxed, a removed note takes its files, too much is a 413', async () => {
+  const { p, server, base, post } = await serve()
+  const b64 = (buf) => 'data:;base64,' + Buffer.from(buf).toString('base64')
+  try {
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('ERROR timed out\n', 'utf16le')])
+    const note = await (await post('notes', { kind: 'message', note: 'logs', files: [{ name: 'build.log', dataUrl: b64(utf16) }, { name: 'g.pdf', dataUrl: b64('%PDF-1.7 x') }] })).json()
+    assert.equal(readFileSync(join(p.root, note.files[0].path), 'utf8'), 'ERROR timed out\n')
+    const pdf = await fetch(base + '/__pinpoint/files/' + note.files[1].path.split('/').pop())
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf')
+    assert.equal(pdf.headers.get('content-security-policy'), null)
+    assert.equal((await fetch(base + '/__pinpoint/api/notes/' + note.id, { method: 'DELETE', headers: { 'x-pinpoint': /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1], origin: base } })).status, 200)
+    for (const f of note.files) assert.ok(!existsSync(join(p.root, f.path)), `${f.path} is left behind`)
+    const big = await post('notes', { kind: 'message', note: 'x'.repeat(81 * 1024 * 1024) })
+    assert.equal(big.status, 413)
+  } finally {
+    server.close()
+  }
 })

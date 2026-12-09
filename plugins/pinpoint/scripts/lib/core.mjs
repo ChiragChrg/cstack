@@ -39,6 +39,7 @@ export function paths(root) {
     app: join(dir, 'app'),
     snaps: join(dir, 'snaps'),
     shots: join(dir, 'shots'),
+    files: join(dir, 'files'),
   }
 }
 
@@ -74,6 +75,7 @@ export function readState(p) {
     try { s = JSON.parse(readFileSync(p.state, 'utf8')) } catch { s = {} }
   }
   for (const k of ['items', 'notes', 'messages', 'captures']) if (!Array.isArray(s[k])) s[k] = []
+  numberItems(s)
   return s
 }
 export function writeState(p, s) {
@@ -90,15 +92,26 @@ export function updateState(p, fn) {
   return out
 }
 
+/**
+ * Every preview gets a number (#n in the workspace) when it is made, and no number is ever given twice:
+ * `s.seq` remembers the last one, so a preview removed from the state does not free its number.
+ * Previews from before numbering are numbered in the order they are listed.
+ */
+function numberItems(s) {
+  s.seq = Math.max(Number(s.seq) || 0, ...s.items.map((x) => Number(x.n) || 0))
+  for (const x of s.items) if (!x.n) x.n = ++s.seq
+}
+
 export function upsertItem(s, item) {
   const now = new Date().toISOString()
   const i = s.items.findIndex((x) => x.slug === item.slug)
   if (i === -1) {
-    const created = { status: 'pending', notes: [], created: now, ...item, updated: now }
+    numberItems(s)
+    const created = { status: 'pending', notes: [], created: now, ...item, n: ++s.seq, updated: now }
     s.items.push(created)
     return created
   }
-  s.items[i] = { ...s.items[i], ...item, updated: now }
+  s.items[i] = { ...s.items[i], ...item, n: s.items[i].n, updated: now }
   return s.items[i]
 }
 
@@ -140,7 +153,7 @@ export function addMessage(s, text, from = 'claude') {
 }
 
 // ---- slugs: area-change, lowercase, hyphens; -2, -3 on a clash with a file or an item ----
-const RESERVED = new Set(['state', 'config', 'app', 'snaps', 'shots', 'index'])
+const RESERVED = new Set(['state', 'config', 'app', 'snaps', 'shots', 'files', 'index'])
 export function slugify(text) {
   const s = String(text)
     .toLowerCase()

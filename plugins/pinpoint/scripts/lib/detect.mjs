@@ -68,8 +68,8 @@ export function detect(root) {
     cfg.capture.port = 9222
     cfg.notes.push(
       wails || tauri
-        ? 'Desktop app: to capture its real window, start it with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (Windows WebView2), then Capture → From a running app.'
-        : 'Electron app: to capture its real window, start it with --remote-debugging-port=9222, then Capture → From a running app.',
+        ? 'Desktop app: to capture its real window, start it with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 (Windows WebView2), then Connect → From a running app.'
+        : 'Electron app: to capture its real window, start it with --remote-debugging-port=9222, then Connect → From a running app.',
     )
   }
 
