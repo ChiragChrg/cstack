@@ -72,6 +72,10 @@ Chat, not a pin. Answer with `reply`. Its `file:` lines are paths: open one only
 ### DISCARD preview "<slug>"
 `$LM discard <slug> "<one line>" --wait`. The file stays as the record.
 
+### SESSION ENDED
+The person pressed **Disconnect**: Pinpoint stopped (and the dev server, if it started it), and `open` exited. End
+the loop: no more `wait` or `reply`. Tell them in one line what stopped; start again only if they ask.
+
 ## Commands
 `$LM help`: `init`, `build`, `open`, `wait`, `reply`, `done`, `discard`, `propose`, `excerpt`, `export` (one file, to
 share), `snapshot`, `slug`, `state list|set|note`, `where`.

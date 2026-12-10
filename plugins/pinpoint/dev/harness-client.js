@@ -78,6 +78,10 @@
     'Previews in every state': { state: () => ({ ...everything(), notes: everything().notes.filter((n) => n.kind === 'action') }), panel: 'previews' },
     'No app yet (nothing on the stage)': { state: () => ({ ...everything(), captures: [] }), hasBuild: false, source: 'snapshot' },
     'App failed to load': { state: everything, appIssue: { kind: 'status', detail: 'The app answered 502 Bad Gateway.' } },
+    // Connected / Disconnect: the dev server Pinpoint started (stopped on Disconnect), one starting, one already running
+    'Dev server (Pinpoint started it)': { state: everything, dev: { startedApp: true } },
+    'Dev server starting': { state: everything, dev: { startedApp: true, upIn: 6000 } },
+    'Dev server already running': { state: everything, dev: { startedApp: false } },
   }
 
   // ---------- the fake server ----------
@@ -99,7 +103,11 @@
 
   async function api(path, method, body) {
     if (failNext && method !== 'GET') { failNext = false; drawDock(); return reply(500, { error: 'simulated failure (harness)' }) }
-    if (path === 'state') return reply(200, { ...S, captureDefaults: { url: null, port: null }, source: opts.source || 'build', mode: 'build', appIssue: opts.appIssue || null, devUrl: null, hasBuild: opts.hasBuild !== false })
+    if (path === 'state') {
+      const dev = opts.dev
+      return reply(200, { ...S, captureDefaults: { url: null, port: null }, source: opts.source || 'build', mode: dev ? 'dev' : 'build', appIssue: opts.appIssue || null, devUrl: dev ? 'http://localhost:5173' : null, devUp: dev ? Date.now() >= opts.upAt : null, startedApp: !!dev?.startedApp, hasBuild: opts.hasBuild !== false })
+    }
+    if (path === 'stop') return reply(200, { at: new Date().toISOString(), stoppedApp: !!opts.dev?.startedApp })
     if (path === 'notes' && method === 'POST') {
       const id = nid('n')
       const images = (body.images || []).slice(0, 4).map((img, i) => { const name = `${id}-${i + 1}-${safe(img.name) || 'shot'}.jpg`; blobs['shots/' + name] = img.dataUrl; return '.pinpoint/shots/' + name })
@@ -182,7 +190,7 @@
   let dock
   function load(name) {
     const sc = SCENARIOS[name]
-    itemN = 0; S = sc.state(); opts = { hasBuild: sc.hasBuild, source: sc.source, appIssue: sc.appIssue }
+    itemN = 0; S = sc.state(); opts = { hasBuild: sc.hasBuild, source: sc.source, appIssue: sc.appIssue, dev: sc.dev, upAt: Date.now() + (sc.dev?.upIn || 0) }
     window.__LM.source = opts.source || 'build'
     hashSet('scenario', name)
     changed()

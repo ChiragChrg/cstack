@@ -268,6 +268,8 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
     devChild = null
   }
   if (mode === 'dev') ensureDev()
+  // a new session: the last one's Disconnect no longer applies
+  updateState(p, (s) => { delete s.ended })
   process.once('exit', stopDev)
   for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { stopDev(); process.exit(0) })
   const token = randomBytes(16).toString('hex')
@@ -365,7 +367,7 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       const known = new Set(st.captures.map((c) => c.file))
       const older = existsSync(p.snaps) ? readdirSync(p.snaps).filter((f) => /^snap-.*\.html$/.test(f) && !known.has(f)).map((f) => ({ id: 'old-' + f.replace(/\.html$/, ''), file: f, from: 'snapshot', label: f.replace(/^snap-|\.html$/g, ''), at: new Date(statSync(join(p.snaps, f)).mtimeMs).toISOString() })) : []
       const captures = [...st.captures, ...older].sort((a, b) => String(b.at).localeCompare(String(a.at)))
-      return json(res, 200, { ...st, captures, captureDefaults: captureDefaults(cfg), source: cfg.source, mode, appIssue, devUrl: mode === 'dev' ? cfg.dev.url : null, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')) })
+      return json(res, 200, { ...st, captures, captureDefaults: captureDefaults(cfg), source: cfg.source, mode, appIssue, devUrl: mode === 'dev' ? cfg.dev.url : null, devUp: mode === 'dev' ? await devUp(cfg) : null, startedApp: !!devChild, hasBuild: mode === 'dev' || existsSync(join(p.app, 'index.html')) })
     }
     if (path === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -463,6 +465,16 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       cfg.capture = { ...captureDefaults(cfg), [from]: url || cport }
       writeConfig(p, cfg)
       return json(res, 200, cap)
+    }
+    // Disconnect: end the session. The dev server this server started stops with it (server close → stopDev); one that
+    // was already running is not ours to stop. `wait` sees `ended` and returns; `open` exits when the server closes.
+    if (path === '/api/stop' && req.method === 'POST') {
+      const ended = { at: new Date().toISOString(), stoppedApp: !!devChild }
+      updateState(p, (s) => { s.ended = ended })
+      broadcast('stopped', ended)
+      json(res, 200, ended)
+      setTimeout(() => { server.close(); server.closeAllConnections() }, 100)
+      return
     }
     if (path === '/api/send' && req.method === 'POST') {
       const batch = newId('b')

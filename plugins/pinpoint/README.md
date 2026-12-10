@@ -55,6 +55,7 @@ Then:
 | look at a preview: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it (the note lands on that preview's card), or write a note and press **Modify** | edits that same preview, keeping its number |
 | press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), moves it to the **Archive** |
 | press **Discard** | archives it, changes nothing |
+| open **Connected** (the header button: it says **Connect** when nothing is on the stage, **Connecting…** while the dev server starts) and press **Disconnect**, then **Stop** | Pinpoint stops, and so does the dev server if Pinpoint started it (one you started yourself keeps running); Claude stops waiting for notes. Unsent notes stay saved for next time |
 
 The **Notes** tab is one chat: what you sent, Claude's replies, and at the bottom what is not sent yet, which you can
 still edit or remove. **Send** sends your message and every waiting note together. A sent note links to the preview
@@ -122,7 +123,8 @@ Nothing is written to your source until you approve, and nothing is ever committ
 - Connect drives Chrome or Edge over the DevTools protocol (Node 22's built-in WebSocket, no Playwright): a headless
   one for a URL, or whatever already listens on the port you give.
 - Writes need a token the workspace page carries and a same-origin request. The workspace updates live over
-  server-sent events; `pinpoint wait` blocks until you press Send.
+  server-sent events; `pinpoint wait` blocks until you press Send, or prints SESSION ENDED after Disconnect (which
+  closes the server, so `pinpoint open` exits too).
 
 ## CLI
 

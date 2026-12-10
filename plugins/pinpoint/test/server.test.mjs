@@ -602,3 +602,75 @@ test('server: UTF-16 text (PowerShell `>`) is kept as UTF-8, a PDF opens unsandb
     server.close()
   }
 })
+
+// ---- Disconnect: the workspace ends the session ----
+const closed = (server) => new Promise((r) => (server.listening ? server.once('close', r) : r()))
+const answers = (port) => fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1500) }).then(() => true, () => false)
+async function freePort() {
+  const { createServer } = await import('node:net')
+  const s = createServer()
+  await new Promise((r) => s.listen(0, '127.0.0.1', r))
+  const port = s.address().port
+  await new Promise((r) => s.close(r))
+  return port
+}
+
+test('Disconnect: only the workspace can stop the session; it closes the server, and wait reports SESSION ENDED', async () => {
+  const { p, server, post } = await serve()
+  execFileSync('git', ['init', '-q'], { cwd: p.root })
+  writeFileSync(p.config, JSON.stringify({ name: 'demo', source: 'build' }))
+  try {
+    assert.equal((await post('stop', {}, {})).status, 403)
+    assert.ok(server.listening)
+    const r = await post('stop', {})
+    assert.deepEqual(Object.keys(await r.json()).sort(), ['at', 'stoppedApp'])
+    await closed(server)
+    assert.equal(readState(p).ended.stoppedApp, false)
+    const out = execFileSync(process.execPath, [CLI, 'wait', '--timeout', '5'], { cwd: p.root, encoding: 'utf8' })
+    assert.match(out, /^SESSION ENDED: the person disconnected in the workspace; Pinpoint stopped\./)
+    assert.match(out, /Stop the loop/)
+  } finally {
+    server.close()
+  }
+  // the next session starts clean
+  const again = await startServer(p, { name: 'demo', source: 'build' }, { port: 0 })
+  try { assert.equal(readState(p).ended, undefined) } finally { again.close() }
+})
+
+test('Disconnect stops the dev server Pinpoint started, and leaves one that was already running', async () => {
+  const port = await freePort()
+  const p = paths(tmp())
+  const cmd = `"${process.execPath}" -e "require('http').createServer((q,s)=>s.end('ok')).listen(${port},'127.0.0.1')"`
+  const server = await startServer(p, { name: 'demo', source: 'dev', dev: { url: `http://127.0.0.1:${port}`, cmd } }, { port: 0 })
+  const base = `http://127.0.0.1:${server.address().port}`
+  const token = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base + '/__pinpoint/')).text())[1]
+  const stop = () => fetch(base + '/__pinpoint/api/stop', { method: 'POST', headers: { 'x-pinpoint': token, origin: base } })
+  try {
+    for (let i = 0; i < 50 && !(await answers(port)); i++) await new Promise((r) => setTimeout(r, 200))
+    const st = await (await fetch(base + '/__pinpoint/api/state')).json()
+    assert.equal(st.startedApp, true)
+    assert.equal(st.devUp, true)
+    assert.equal((await (await stop()).json()).stoppedApp, true)
+    await closed(server)
+    assert.equal(await answers(port), false)
+  } finally {
+    server.close()
+  }
+  // already running before Pinpoint: not Pinpoint's to stop
+  const { createServer } = await import('node:http')
+  const dev = createServer((q, s) => s.end('ok'))
+  await new Promise((r) => dev.listen(port, '127.0.0.1', r))
+  const server2 = await startServer(p, { name: 'demo', source: 'dev', dev: { url: `http://127.0.0.1:${port}`, cmd } }, { port: 0 })
+  const base2 = `http://127.0.0.1:${server2.address().port}`
+  const token2 = /"token":"([0-9a-f]+)"/.exec(await (await fetch(base2 + '/__pinpoint/')).text())[1]
+  try {
+    assert.equal((await (await fetch(base2 + '/__pinpoint/api/state')).json()).startedApp, false)
+    const r = await fetch(base2 + '/__pinpoint/api/stop', { method: 'POST', headers: { 'x-pinpoint': token2, origin: base2 } })
+    assert.equal((await r.json()).stoppedApp, false)
+    await closed(server2)
+    assert.equal(await answers(port), true)
+  } finally {
+    server2.close()
+    dev.close()
+  }
+})

@@ -9,7 +9,7 @@
       "name": "pinpoint",
       "source": "./plugins/pinpoint",
       "description": "Point at the exact element in your live app, say what should change, review an HTML preview, approve to implement.",
-      "version": "0.10.2"
+      "version": "0.11.0"
     }
   ]
 }

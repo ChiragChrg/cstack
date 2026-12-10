@@ -38,6 +38,11 @@
   .cap-btn, .cap-info button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); background: none; color: var(--ink); border-radius: 7px; padding: 4px 11px; font-weight: 500; white-space: nowrap }
   .cap-btn:hover, .cap-info button:hover, .cap-btn[aria-expanded=true] { background: var(--raise) }
   .cap-btn .ico { width: 14px; height: 14px }
+  /* connected: a dot and the word; connecting: the dot pulses */
+  .cap-btn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-ink); box-shadow: 0 0 0 3px rgba(95, 214, 143, .15) }
+  .cap-btn[data-state=wait] .dot { background: var(--pin); box-shadow: 0 0 0 3px var(--pin-tint); animation: pulse 1.2s ease-in-out infinite }
+  .cap-btn[data-state=off] .dot { display: none }
+  @keyframes pulse { 50% { opacity: .35 } }
   .cap-info button:disabled, .cap-menu button:disabled { opacity: .5; cursor: default }
   .cap-menu { position: fixed; z-index: 50; width: 360px; max-width: calc(100vw - 20px); background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); padding: 6px }
   /* what the stage is connected to now, and the way back to the project's default */
@@ -49,6 +54,31 @@
   .cap-now .reset { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--line-2); border-radius: 7px; background: none; color: var(--ink-2); font-size: 12px; font-weight: 500 }
   .cap-now .reset:hover { background: var(--raise); color: var(--ink) }
   .cap-now .reset .ico { width: 13px; height: 13px }
+  /* Disconnect: ends the session (and the dev server Pinpoint started); asks once more before it does */
+  .cap-end { display: flex; align-items: center; gap: 10px; padding: 4px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px }
+  .cap-end .tx { flex: 1; min-width: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45 }
+  .cap-end .tx b { display: block; color: var(--ink); font-size: 13px; font-weight: 600 }
+  .cap-end .acts { display: flex; gap: 6px; flex: none }
+  .cap-end button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid var(--line-2); background: none; color: var(--ink-2); font-size: 12px; font-weight: 500; white-space: nowrap }
+  .cap-end button:hover { background: var(--raise); color: var(--ink) }
+  .cap-end button.stop { border-color: rgba(248, 113, 113, .45); color: var(--err) }
+  .cap-end button.stop:hover { background: rgba(248, 113, 113, .12); color: var(--err) }
+  .cap-end button.stop.pri { background: #dc2626; border-color: #dc2626; color: #fff }
+  .cap-end button.stop.pri:hover { background: #c81e1e }
+  .cap-end .ico { width: 13px; height: 13px }
+  .cap-more > summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; color: var(--ink-2); font-size: 12px; font-weight: 500; cursor: pointer }
+  .cap-more > summary::-webkit-details-marker { display: none }
+  .cap-more > summary:hover { background: var(--raise); color: var(--ink) }
+  .cap-more > summary .ico { width: 13px; height: 13px; transition: transform .15s }
+  .cap-more[open] > summary .ico { transform: rotate(90deg) }
+  .cap-more.bare > summary { display: none }
+  /* after Disconnect: the server is gone, nothing on the page works any more */
+  .ended { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(11, 13, 18, .92); backdrop-filter: blur(3px) }
+  .ended > div { max-width: 380px; text-align: center; color: var(--ink-2); line-height: 1.6 }
+  .ended .mark { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 12px; display: grid; place-items: center; background: var(--raise); color: var(--ink-3) }
+  .ended .mark .ico { width: 22px; height: 22px }
+  .ended b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px }
+  .ended code { font: 12px var(--mono); color: var(--ink); background: var(--raise); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 5px }
   .cap-it { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 10px; border-radius: 9px; align-items: start; margin: 0; border: 0; background: none; text-align: left; width: 100%; color: inherit }
   .cap-it:hover { background: var(--raise) }
   .cap-it .ic { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--raise); color: var(--brand-ink) }
@@ -324,8 +354,8 @@
   <button type="button" class="icon-btn" id="reload" title="Reload">
     <i data-icon="reload"></i>
   </button>
-  <button type="button" class="cap-btn" id="cap-btn" aria-haspopup="dialog" aria-expanded="false" title="Connect a page from anywhere: a URL, a running app, or screenshots">
-    <i data-icon="plug"></i>Connect
+  <button type="button" class="cap-btn" id="cap-btn" data-state="off" aria-haspopup="dialog" aria-expanded="false" title="Connect a page from anywhere: a URL, a running app, or screenshots">
+    <span class="dot" aria-hidden="true"></span><i data-icon="plug"></i><span id="cap-btn-tx">Connect</span>
   </button>
   <span class="divider"></span>
   <button type="button" class="point" id="point" aria-pressed="false" title="Click an element to add a note">
@@ -336,6 +366,8 @@
 
 <div class="cap-menu" id="cap-menu" hidden role="dialog" aria-label="Connect a page">
   <div class="cap-now" id="cap-now"></div>
+  <div class="cap-end" id="cap-end" hidden></div>
+  <details class="cap-more" id="cap-more"><summary><i data-icon="chev"></i>Connect something else</summary>
   <form class="cap-it" data-from="url">
     <span class="ic"><i data-icon="globe"></i></span>
     <span><b>From a URL</b><small>Staging, production, any website: opened in Pinpoint's own browser.</small>
@@ -347,7 +379,9 @@
       <span class="field"><input name="v" type="number" min="1" max="65535" required placeholder="9222" aria-label="Debugging port"><button class="go" type="submit">Connect</button></span></span>
   </form>
   <div class="cap-recent" id="cap-recent"></div>
+  </details>
 </div>
+<div class="ended" id="ended" hidden role="status"><div><div class="mark"><i data-icon="unplug"></i></div><b>Pinpoint stopped</b><span id="ended-text"></span></div></div>
 
 <div class="main">
   <section class="stage" id="stage" aria-label="App">
@@ -440,6 +474,8 @@
     arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>', // arrow-right
     reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>', // rotate-ccw
     drag: '<path d="m9 7-5 5 5 5"/><path d="m15 7 5 5-5 5"/>', // chevrons-left-right
+    chev: '<path d="m9 18 6-6-6-6"/>', // chevron-right
+    unplug: '<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>', // unplug
   }
   const ICON = Object.fromEntries(Object.entries(LUCIDE).map(([k, p]) => [k, `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`]))
   // the page's markup names its icons (<i data-icon="camera"></i>); they are drawn from the table above
@@ -514,7 +550,7 @@
     const cap = isCap(current) && capOf(current)
     $('#cap-info').hidden = !cap
     if (cap) {
-      $('#cap-label').textContent = 'Connected · ' + cap.label + ' · ' + (ago(cap.at) === 'now' ? 'just now' : ago(cap.at) + ' ago')
+      $('#cap-label').textContent = cap.label + ' · ' + (ago(cap.at) === 'now' ? 'just now' : ago(cap.at) + ' ago')
       $('#cap-label').title = cap.url || (cap.port ? 'port ' + cap.port : cap.file)
       $('#cap-again').hidden = cap.from !== 'url' && cap.from !== 'port'
     }
@@ -865,6 +901,7 @@
     const show = !!issue && issue.detail !== dismissed
     $('#issue').hidden = !show
     if (show) $('#issue-text').textContent = issue.detail + ' Connect to it by its URL, or through your own browser with a debugging port.'
+    drawCapBtn()
   }
   $('#issue-x').onclick = () => { dismissed = (leftIssue || S.appIssue)?.detail; drawIssue() }
   $('#issue-cap').onclick = () => {
@@ -1276,6 +1313,11 @@
     if (!url.value && d.url) url.value = d.url
     if (!port.value && d.port) port.value = d.port
     drawNow()
+    // connected: the forms fold away under "Connect something else"; nothing connected: they are the menu
+    const st = connState()
+    $('#cap-more').open = st === 'off'
+    $('#cap-more').classList.toggle('bare', st === 'off')
+    drawEnd()
     const recent = (S.captures || []).slice(0, 5)
     $('#cap-recent').innerHTML = recent.length ? '<hr><div class="h">Recent</div>' + recent.map((c) => '<button type="button" data-id="' + esc(c.id) + '"><span>' + esc(c.label) + '</span><span>' + esc(ago(c.at)) + '</span></button>').join('') : ''
     capMenu.hidden = false
@@ -1307,7 +1349,56 @@
       box.appendChild(r)
     }
   }
-  function closeCapMenu() { capMenu.hidden = true; capBtn.setAttribute('aria-expanded', 'false') }
+  // the header button: Connected when the stage shows a page (a capture, the dev server, the build), Connecting… while
+  // the dev server Pinpoint started is still coming up, else Connect
+  function connState() {
+    if (isCap(current) && capOf(current)) return 'on'
+    if (S.devUrl) return S.devUp === false ? 'wait' : current === 'app' && (leftIssue || S.appIssue) ? 'off' : 'on'
+    return S.hasBuild ? 'on' : 'off'
+  }
+  let devPoll = null
+  function drawCapBtn() {
+    const st = connState()
+    capBtn.dataset.state = st
+    $('#cap-btn-tx').textContent = st === 'on' ? 'Connected' : st === 'wait' ? 'Connecting…' : 'Connect'
+    capBtn.title = st === 'on' ? 'Connected: see how, connect something else, or disconnect' : st === 'wait' ? 'Waiting for the dev server to start' : 'Connect a page from anywhere: a URL, a running app, or screenshots'
+    // nothing tells this page when the dev server comes up: ask until it does
+    clearTimeout(devPoll)
+    if (st === 'wait') devPoll = setTimeout(() => refresh().then(() => { drawCapBtn(); if (!capMenu.hidden) drawNow() }), 2000)
+  }
+  // Disconnect: shown while connected, or while the dev server Pinpoint started is coming up (or failing to)
+  let confirming = false
+  function drawEnd() {
+    const box = $('#cap-end')
+    box.hidden = connState() === 'off' && !S.startedApp
+    if (box.hidden) return
+    const app = S.startedApp ? 'the dev server it started' : null
+    if (!confirming) {
+      box.innerHTML = '<span class="tx"></span><span class="acts"><button type="button" class="stop" data-a="ask">' + ICON.unplug + 'Disconnect</button></span>'
+      $('.tx', box).textContent = app ? 'Stops Pinpoint and ' + app + '.' : S.devUrl ? 'Stops Pinpoint. Your dev server keeps running.' : 'Stops Pinpoint.'
+      return
+    }
+    const q = queued().length
+    box.innerHTML = '<span class="tx"><b></b><span></span></span><span class="acts"><button type="button" data-a="cancel">Cancel</button><button type="button" class="stop pri" data-a="stop">Stop</button></span>'
+    $('b', box).textContent = app ? 'Stop Pinpoint and the dev server?' : 'Stop Pinpoint?'
+    $('.tx span', box).textContent = q ? q + ' unsent note' + (q === 1 ? ' stays' : 's stay') + ' saved for next time.' : 'Claude stops waiting for notes.'
+    $('[data-a=stop]', box).focus()
+  }
+  $('#cap-end').onclick = async (e) => {
+    const b = e.target.closest('button[data-a]'); if (!b) return
+    if (b.dataset.a !== 'stop') { confirming = b.dataset.a === 'ask'; return drawEnd() }
+    b.disabled = true; b.textContent = 'Stopping…'
+    try { ended(await api('stop', { method: 'POST' })) } catch (err) { toast('Could not stop Pinpoint: ' + err.message); confirming = false; drawEnd() }
+  }
+  // the session is over: the server is gone, so say so and stop asking it for anything
+  function ended(e) {
+    es.close()
+    clearTimeout(devPoll)
+    closeCapMenu(); closePop(); setPointing(false)
+    $('#ended-text').innerHTML = (e?.stoppedApp ? 'The dev server it started was stopped too. ' : '') + 'Run <code>/pinpoint</code> in Claude Code to start again. You can close this tab.'
+    $('#ended').hidden = false
+  }
+  function closeCapMenu() { capMenu.hidden = true; capBtn.setAttribute('aria-expanded', 'false'); confirming = false }
   capBtn.onclick = () => (capMenu.hidden ? openCapMenu() : closeCapMenu())
   document.addEventListener('pointerdown', (e) => { if (!capMenu.hidden && !capMenu.contains(e.target) && !capBtn.contains(e.target)) closeCapMenu() })
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !capMenu.hidden) closeCapMenu() })
@@ -1363,6 +1454,8 @@
     }
   })
   es.addEventListener('issue', (e) => { S.appIssue = JSON.parse(e.data).issue; drawIssue() })
+  // another tab of this workspace pressed Disconnect
+  es.addEventListener('stopped', (e) => ended(JSON.parse(e.data)))
   es.addEventListener('rebuilt', () => { if (current === 'app') { try { frame.contentWindow.location.reload() } catch {} toast('App rebuilt') } })
 
   refresh().then(() => show('app'))
