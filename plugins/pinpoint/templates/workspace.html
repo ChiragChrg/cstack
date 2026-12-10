@@ -752,7 +752,6 @@
   $('#pop-cancel').onclick = closePop
   $('#pop-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote() }
-    if (e.key === 'Escape') closePop()
   })
   $('#pop-add').onclick = () => addNote()
 
