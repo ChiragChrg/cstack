@@ -59,7 +59,7 @@ Then:
 
 The **Notes** tab is one chat: what you sent, Claude's replies, and at the bottom what is not sent yet, which you can
 still edit or remove. **Send** sends your message, the notes on your app and your approvals together. A sent note links to
-the preview made from it (**Preview ready**) and has a number of its own: **#3.2** is the second request of preview **#3**.
+the preview made from it (**Preview ready**) and has the same number, **#3**. What you ask for on that preview afterwards is **#3.1**, **#3.2** and so on.
 An outlined number only points at a preview. Start a note with `!` to skip the preview and have it implemented straight
 away.
 

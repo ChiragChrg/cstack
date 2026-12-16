@@ -105,17 +105,27 @@ function numberItems(s) {
 }
 
 /**
- * Every request (a pin, an area, a screenshot, a Modify) gets a number under its preview (`ref`: "3.2" is the second
- * request of preview #3) once it is sent and has a preview, and keeps it. An approval, or a message that did not itself
- * become a preview, is about a preview and not a request in it: no number. Sent notes are never removed, so the highest number given is the last one.
+ * Every request (a pin, an area, a screenshot, a Modify) gets a number (`ref`) once it is sent and has a preview, and
+ * keeps it. The request a preview was made from has the preview's own number ("3"); each later one is counted under it
+ * ("3.1", "3.2"). An approval, or a message that did not itself become a preview, is about a preview and not a request
+ * in it: no number. Sent notes are never removed, so the highest number given is the last one.
  */
 function numberRequests(s) {
+  const madeFrom = (it, n) => n.slug !== it.slug && (it.notes || []).some((m) => m.id === n.id)
   const last = {}
-  for (const n of s.notes) if (n.ref) { const [item, k] = n.ref.split('.').map(Number); last[item] = Math.max(last[item] || 0, k) }
+  for (const n of s.notes) if (n.ref) { const [item, k = 0] = n.ref.split('.').map(Number); last[item] = Math.max(last[item] ?? 0, k) }
+  // 0.12.0 called the request a preview was made from "3.1"
+  for (const it of s.items) {
+    const n = s.notes.find((x) => x.ref === `${it.n}.1`)
+    if (n && madeFrom(it, n) && !s.notes.some((x) => x.ref === String(it.n))) n.ref = String(it.n)
+  }
   for (const n of s.notes) {
     if (n.ref || n.status === 'queued' || (n.kind === 'action' && n.action !== 'modify')) continue
     const it = s.items.find((x) => (x.notes || []).some((m) => m.id === n.id)) || (n.kind !== 'message' && s.items.find((x) => x.slug === n.slug))
-    if (it) n.ref = `${it.n}.${(last[it.n] = (last[it.n] || 0) + 1)}`
+    if (!it) continue
+    const first = last[it.n] === undefined && madeFrom(it, n)
+    last[it.n] = first ? 0 : (last[it.n] ?? 0) + 1
+    n.ref = first ? String(it.n) : `${it.n}.${last[it.n]}`
   }
 }
 

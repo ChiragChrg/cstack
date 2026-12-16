@@ -145,7 +145,7 @@
         n.status = 'sent'; n.sent = new Date().toISOString()
         // numbered as core.mjs numberRequests does it
         const it = n.kind !== 'message' && n.action !== 'approve' && S.items.find((x) => x.slug === n.slug)
-        if (it) n.ref = it.n + '.' + (1 + Math.max(0, ...S.notes.filter((x) => x.ref?.split('.')[0] === String(it.n)).map((x) => Number(x.ref.split('.')[1]))))
+        if (it) n.ref = it.n + '.' + (1 + Math.max(0, ...S.notes.filter((x) => x.ref?.split('.')[0] === String(it.n)).map((x) => Number(x.ref.split('.')[1] || 0))))
       }
       changed()
       if (autoAgent && q.length) {

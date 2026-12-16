@@ -38,7 +38,7 @@ async function workspace(state) {
 }
 const refs = (p) => Object.fromEntries(readState(p).notes.map((n) => [n.id, n.ref]))
 
-test('requests are numbered under their preview, once, and no two share a number', async () => {
+test('the request a preview was made from has its number, later ones are counted under it, and no two share one', async () => {
   const { p } = repo({ notes: [
     { id: 'n1', status: 'delivered', kind: 'pin', note: 'friendlier' },
     { id: 'n2', status: 'delivered', kind: 'pin', note: 'explain it' },
@@ -55,14 +55,27 @@ test('requests are numbered under their preview, once, and no two share a number
       { id: 'n7', status: 'sent', kind: 'action', action: 'approve', slug: a.slug })
   })
   // a message and an approval are about the preview, not requests in it; a queued note can still be removed
-  assert.deepEqual(refs(p), { n1: '1.1', n2: '1.2', n3: undefined, n4: '1.3', n5: undefined, n6: undefined, n7: undefined })
+  assert.deepEqual(refs(p), { n1: '1', n2: '1.1', n3: undefined, n4: '1.2', n5: undefined, n6: undefined, n7: undefined })
   // a message that becomes a preview is a request in that one, not in the preview it was sent from
   await propose(p, {}, { title: 'From a message', ids: 'n5', from: 'page.html' })
-  assert.equal(refs(p).n5, '2.1')
+  assert.equal(refs(p).n5, '2')
   // another preview made from an earlier note does not rename that note
   await propose(p, {}, { title: 'Again', ids: 'n3,n1', from: 'page.html' })
   updateState(p, (s) => { s.notes.find((n) => n.id === 'n6').status = 'sent' })
-  assert.deepEqual(refs(p), { n1: '1.1', n2: '1.2', n3: '3.1', n4: '1.3', n5: '2.1', n6: '1.4', n7: undefined })
+  assert.deepEqual(refs(p), { n1: '1', n2: '1.1', n3: '3', n4: '1.2', n5: '2', n6: '1.3', n7: undefined })
+})
+
+test('a request numbered #1.1 by 0.12.0 becomes #1 when the preview was made from it, and nothing else is renamed', () => {
+  const { p } = repo({
+    items: [{ slug: 'a', title: 'A', n: 1, status: 'pending', notes: [{ id: 'n1' }] }, { slug: 'b', title: 'B', n: 2, status: 'pending' }],
+    notes: [
+      { id: 'n1', status: 'delivered', kind: 'pin', ref: '1.1' },
+      { id: 'n2', status: 'delivered', kind: 'action', action: 'modify', slug: 'a', ref: '1.2' },
+      { id: 'n3', status: 'delivered', kind: 'action', action: 'modify', slug: 'b', ref: '2.1' },
+      { id: 'n4', status: 'sent', kind: 'action', action: 'modify', slug: 'a' },
+    ],
+  })
+  assert.deepEqual(refs(p), { n1: '1', n2: '1.2', n3: '2.1', n4: '1.3' })
 })
 
 test('a note saved while propose is at work is not lost', async () => {
@@ -161,7 +174,7 @@ test('the agent sees the numbers the person sees, and the one file each change i
   assert.match(out, /\(id n3, #1\.3\)\n    edit: \.pinpoint\/s\.c\.html\n/)
   assert.equal(out.match(/edit:/g).length, 3) // not for an approval or a note on the app
   writeFileSync(join(p.snaps, 'page.html'), PAGE)
-  assert.match(run('propose', '--title', 'New', '--ids', 'n5', '--from', 'page.html'), /preview #2: \.pinpoint\/new\.html  \(slug new, requests #2\.1 \(n5\)\)/)
+  assert.match(run('propose', '--title', 'New', '--ids', 'n5', '--from', 'page.html'), /preview #2: \.pinpoint\/new\.html  \(slug new, requests #2 \(n5\)\)/)
   assert.match(run('state', 'list'), /pending\s+#1  s  S/)
 })
 

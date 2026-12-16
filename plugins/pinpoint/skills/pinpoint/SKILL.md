@@ -34,7 +34,7 @@ Rare cases are in `${CLAUDE_PLUGIN_ROOT}/skills/pinpoint/references/`: `wait` na
 
 ## 2. The loop
 When `wait` finishes it has printed the notes, each with its id and any number the person sees (`#3.2`:
-request 2 of preview #3). Handle all of them, then end the turn with
+follow-up 2 to preview #3). Handle all of them, then end the turn with
 **one** background command that shows your reply and waits for the next notes: `$LM reply "<one or two
 sentences>" --wait`, or `done`/`discard` below. Keep one waiting for as long as the person is reviewing.
 

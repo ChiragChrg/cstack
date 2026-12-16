@@ -318,6 +318,15 @@
   /* a fixed-height button must never wrap: the status text beside it gives way instead */
   .acts .btn { flex: none; white-space: nowrap }
   .acts .state { min-width: 0; line-height: 1.3 }
+  /* the card's buttons stay on one row: in a narrow panel Discard is its icon */
+  .pcard .acts { flex-wrap: nowrap; container-type: inline-size }
+  .acts [data-a=discard] { margin-left: auto; padding: 0 6px }
+  .acts [data-a=discard] .ico { display: none }
+  @container (max-width: 285px) {
+    .acts .btn { padding: 0 8px }
+    .acts [data-a=discard] .ico { display: block }
+    .acts [data-a=discard] span { display: none }
+  }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 0 12px; font-weight: 500; color: var(--ink-2) }
   .btn:hover { color: var(--ink); border-color: var(--ink-3) }
   .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600 }
@@ -972,7 +981,7 @@
   // a preview's number, given once by the server and never reused, so the chat and the Previews tab name it alike
   const numOf = (it) => it.n || S.items.indexOf(it) + 1
   const numTag = (it) => { const n = Number(numOf(it)) || 0; return `<span class="pnum" title="Preview #${n}">#${n}</span>` }
-  // in the chat a filled number is the note's own (#3.2, given once by the server: core.mjs numberRequests), an outlined
+  // in the chat a filled number is the note's own (#3 made the preview, #3.2 came later; given once by the server: core.mjs numberRequests), an outlined
   // one only points at a preview (an approval, a message sent while it was open)
   const pointTag = (text) => `<span class="pnum ref">${esc(text)}</span>`
   const noteTag = (n, it) => n.ref ? `<span class="pnum" title="Request ${esc(n.ref)}">#${esc(n.ref)}</span>` : !it ? '' : pointTag(isApproval(n) ? nameOf(it, n.variant ? { id: n.variant } : null) : 'about #' + numOf(it))
@@ -1188,7 +1197,7 @@
       acts.innerHTML = '<button type="button" class="btn ok" data-a="approve"' + (o.working ? ' disabled title="Wait for the change you asked for"' : '') + '>Approve' + L + (approval ? ' instead' : '') + '</button><button type="button" class="btn" data-a="modify">Modify' + L + '</button>'
     }
     // beside Cancel there is no room for it, and Cancel leads back to it
-    if (!$('[data-a=cancel]', acts)) acts.insertAdjacentHTML('beforeend', '<span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + (v ? ' preview' : '') + '</button>')
+    if (!$('[data-a=cancel]', acts)) acts.insertAdjacentHTML('beforeend', '<button type="button" class="btn quiet" data-a="discard" aria-label="Discard preview" title="Discard this preview' + (v ? ', with all its options' : '') + '">' + ICON.trash + '<span>Discard</span></button>')
     const about = { kind: 'action', slug: it.slug, title: it.title, ...(v ? { variant: v.id, label: v.label } : {}) }
     const endModify = () => { delete kept.draft[key]; keep(); modifyOpen.delete(key) }
     const run = {
