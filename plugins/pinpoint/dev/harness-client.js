@@ -114,7 +114,8 @@
       const files = (body.files || []).slice(0, 6).map((f, i) => { const name = `${id}-${i + 1}-${safe(f.name) || 'file'}`; blobs['files/' + name] = f.dataUrl; return { path: '.pinpoint/files/' + name, name: f.name, size: sizeOf(f.dataUrl), type: (/^data:([^;,]+)/.exec(f.dataUrl) || [])[1] || '' } })
       const { capture, images: _i, files: _f, ...rest } = body
       const note = { id, status: 'queued', created: new Date().toISOString(), ...rest, ...(capture ? { snapshot: `.pinpoint/snaps/pin-${id}.html` } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) }
-      if (note.kind === 'action') S.notes = S.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
+      const about = (n) => [n.kind, n.slug, n.action === 'modify', n.action === 'modify' && n.variant].join()
+      if (note.kind === 'action') S.notes = S.notes.filter((n) => !(n.status === 'queued' && about(n) === about(note)))
       S.notes.push(note); changed(); return reply(200, note)
     }
     const m = /^notes\/(\w+)$/.exec(path)
@@ -125,8 +126,18 @@
       else S.notes[i] = { ...S.notes[i], note: String(body.note ?? '') }
       changed(); return reply(200, {})
     }
+    const d = /^previews\/([a-z0-9-]+)\/(discard|restore)$/.exec(path)
+    if (d) {
+      const it = S.items.find((x) => x.slug === d[1])
+      if (!it) return reply(404, { error: `no preview "${d[1]}"` })
+      const now = new Date().toISOString()
+      it.status = d[2] === 'restore' ? 'pending' : 'discarded'; it.updated = now
+      if (it.status === 'discarded') { it.archived = now; S.notes = S.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === it.slug)) } else delete it.archived
+      changed(); return reply(200, it)
+    }
     if (path === 'send') {
-      const q = S.notes.filter((n) => n.status === 'queued')
+      const off = (n) => n.kind !== 'message' && S.items.some((x) => x.slug === n.slug && x.status === 'discarded')
+      const q = S.notes.filter((n) => n.status === 'queued' && (!body?.ids || body.ids.includes(n.id)) && !off(n))
       for (const n of q) { n.status = 'sent'; n.sent = new Date().toISOString() }
       changed()
       if (autoAgent && q.length) {

@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { ensureDir, readState, takenSlugs, uniqueSlug, upsertItem, writeState } from './core.mjs'
+import { ensureDir, readState, takenSlugs, uniqueSlug, updateState, upsertItem } from './core.mjs'
 
 export const AFTER_START = '<!-- pinpoint:after (edit the change here) -->'
 export const AFTER_END = '<!-- /pinpoint:after -->'
@@ -281,8 +281,8 @@ export async function propose(p, cfg, opt) {
     const dir = ensureDir(join(p.dir, RES))
     for (const [name, data] of built.res) if (!existsSync(join(dir, name))) writeFileSync(join(dir, name), data)
   }
-  upsertItem(s, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending', ready: false, // a draft until the agent has made the change (`ready`)
-    variants: variants ? variants.map((v) => ({ ...v, file: variantFile(slug, v.id) })) : undefined })
-  writeState(p, s)
+  // a fresh read: notes may have come in while the page was captured and written
+  updateState(p, (now) => upsertItem(now, { slug, title, route, file: `${slug}.html`, from: meta.from, notes, status: 'pending', ready: false, // a draft until the agent has made the change (`ready`)
+    variants: variants ? variants.map((v) => ({ ...v, file: variantFile(slug, v.id) })) : undefined }))
   return { slug, file, files, map: editMap(built.html) }
 }

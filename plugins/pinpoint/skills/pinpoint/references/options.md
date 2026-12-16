@@ -14,7 +14,6 @@ one preview: never make variants nobody asked for.
 3. Reply only when every variant is done (the reply opens them up), naming the variants in one line.
 
 A MODIFY or PIN ON PREVIEW with `, variant <id>`: edit only that variant's file (`<slug>.<id>.html`, `<slug>.html`
-for a) and add `--variant <id>` to `state note`, unless the note asks for the change in all of them.
+for a) and add `--variant <id>` to `state note`, or `--variant all` when the note asks for the change in all of them.
 An APPROVE with `, variant <id>`: `state set <slug> approved --variant <id>` and implement that variant's After; the
-others stay as the record. A DISCARD with `, variant <id>`: `discard <slug> "…" --variant <id> --wait` drops only
-that one (the last one left discards the preview).
+others stay as the record. One option is never discarded by itself: `discard <slug>` is the whole preview.

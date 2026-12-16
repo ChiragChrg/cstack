@@ -75,7 +75,9 @@ export function readState(p) {
     try { s = JSON.parse(readFileSync(p.state, 'utf8')) } catch { s = {} }
   }
   for (const k of ['items', 'notes', 'messages', 'captures']) if (!Array.isArray(s[k])) s[k] = []
+  for (const x of s.items) for (const v of x.variants || []) delete v.discarded // options are no longer dropped one by one
   numberItems(s)
+  numberRequests(s)
   return s
 }
 export function writeState(p, s) {
@@ -102,6 +104,21 @@ function numberItems(s) {
   for (const x of s.items) if (!x.n) x.n = ++s.seq
 }
 
+/**
+ * Every request (a pin, an area, a screenshot, a Modify) gets a number under its preview (`ref`: "3.2" is the second
+ * request of preview #3) once it is sent and has a preview, and keeps it. A message or an approval is about a preview, not
+ * a request in it: no number. Sent notes are never removed, so the highest number given is the last one.
+ */
+function numberRequests(s) {
+  const last = {}
+  for (const n of s.notes) if (n.ref) { const [item, k] = n.ref.split('.').map(Number); last[item] = Math.max(last[item] || 0, k) }
+  for (const n of s.notes) {
+    if (n.ref || n.status === 'queued' || n.kind === 'message' || (n.kind === 'action' && n.action !== 'modify')) continue
+    const it = s.items.find((x) => (n.slug ? x.slug === n.slug : (x.notes || []).some((m) => m.id === n.id)))
+    if (it) n.ref = `${it.n}.${(last[it.n] = (last[it.n] || 0) + 1)}`
+  }
+}
+
 export function upsertItem(s, item) {
   const now = new Date().toISOString()
   const i = s.items.findIndex((x) => x.slug === item.slug)
@@ -115,10 +132,16 @@ export function upsertItem(s, item) {
   return s.items[i]
 }
 
-export function setStatus(s, slug, status) {
+/** `variant`: the option that was approved. Only approving names one; a discard is always the whole preview. */
+export function setStatus(s, slug, status, variant = null) {
   if (!STATUSES.includes(status)) throw new Error(`status must be one of ${STATUSES.join(', ')}`)
   const it = s.items.find((x) => x.slug === slug)
   if (!it) throw new Error(`no item "${slug}"`)
+  if (variant) {
+    if (!(it.variants || []).some((v) => v.id === variant)) throw new Error(`"${slug}" has no variant "${variant}"`)
+    if (status !== 'approved' && status !== 'implemented') throw new Error(`"${status}" is for the whole preview: leave out --variant`)
+    it.chosen = variant
+  }
   it.status = status
   it.updated = new Date().toISOString()
   if (status !== 'pending') {
@@ -129,21 +152,27 @@ export function setStatus(s, slug, status) {
   return it
 }
 
-/** A preview with variants: approving names the one chosen; discarding one leaves the rest (the last one discards the preview). */
-export function setVariantStatus(s, slug, id, status) {
+/**
+ * The person discards a preview (all of it, options included) or takes that back, without the agent. The agent hears of
+ * it with its next notes: `news` is what it does not know yet, so a discard undone before then is never mentioned.
+ * Refused from when an approval is sent until the agent has answered it: the source may be changing.
+ */
+export function discardPreview(s, slug, undo = false) {
   const it = s.items.find((x) => x.slug === slug)
-  if (!it) throw new Error(`no item "${slug}"`)
-  const v = (it.variants || []).find((x) => x.id === id)
-  if (!v) throw new Error(`"${slug}" has no variant "${id}"`)
-  if (status === 'approved' || status === 'implemented') {
-    it.chosen = id
-    return setStatus(s, slug, status)
-  }
-  if (status !== 'discarded') throw new Error('a variant is approved, implemented or discarded')
-  v.discarded = true
-  it.updated = new Date().toISOString()
-  return it.variants.every((x) => x.discarded) ? setStatus(s, slug, 'discarded') : it
+  if (!it) throw Object.assign(new Error(`no preview "${slug}"`), { status: 404 })
+  const [from, to] = undo ? ['discarded', 'pending'] : ['pending', 'discarded']
+  if (it.status === to) return it
+  const approved = s.notes.some((n) => n.kind === 'action' && n.action === 'approve' && n.slug === slug && isOpen(s, n))
+  if (it.status !== from || (approved && !undo)) throw Object.assign(new Error('This preview is approved: its change may already be in the source'), { status: 409 })
+  setStatus(s, slug, to)
+  if (it.news) delete it.news
+  else it.news = undo ? 'restored' : 'discarded'
+  return it
 }
+/** Sent, and the agent has not answered since it got it (reply, done and discard all end its turn with a message). */
+export const isOpen = (s, n) => n.status === 'sent' || (n.status === 'delivered' && !s.messages.some((m) => m.at > n.delivered))
+/** Notes about a discarded preview stay where they are (an undo brings them back) and do not go to the agent. */
+export const isShelved = (s, n) => n.kind !== 'message' && !!n.slug && s.items.some((x) => x.slug === n.slug && x.status === 'discarded')
 
 export function addMessage(s, text, from = 'claude') {
   const m = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from, text: String(text), at: new Date().toISOString() }

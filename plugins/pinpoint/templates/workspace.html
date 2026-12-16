@@ -497,7 +497,8 @@
   const isCap = (id) => String(id).startsWith('cap:')
   const capOf = (id) => (S.captures || []).find((c) => 'cap:' + c.id === id)
   const openable = (id) => isCap(id) ? !!capOf(id) : S.items.some((x) => x.slug === id && x.status === 'pending' && isReady(x))
-  const queued = () => S.notes.filter((n) => n.status === 'queued')
+  // notes on a discarded preview are not sent (the server keeps them for an undo)
+  const queued = () => S.notes.filter((n) => n.status === 'queued' && !(n.slug && n.kind !== 'message' && S.items.some((x) => x.slug === n.slug && x.status === 'discarded')))
   const vpick = {}
   const liveVariants = (it) => (it?.variants || []).filter((v) => !v.discarded)
   function pickedOf(slug) {
@@ -1124,16 +1125,21 @@
       return d
     }
     const vl = picked ? ' ' + picked.id.toUpperCase() : ''
-    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve' + vl + '</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + vl + '</button>'
+    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve' + vl + '</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + (picked ? ' preview' : '') + '</button>'
     const ta = $('textarea', d)
     acts.onclick = async (e) => {
       const b = e.target.closest('button[data-a]'); if (!b) return
       const action = b.dataset.a
+      // the whole preview, whichever option is picked; done at once, without the agent
+      if (action === 'discard') {
+        try { await api('previews/' + it.slug + '/discard', { method: 'POST', body: '{}' }); toast('Preview #' + numOf(it) + ' discarded · in the Archive') } catch (err) { toast(err.message) }
+        return refresh(true)
+      }
       if (action === 'modify' && ta.hidden) { ta.hidden = false; ta.focus(); b.textContent = 'Send change'; b.classList.add('pri'); return }
       const note = ta.value.trim()
       if (action === 'modify' && !note) return ta.focus()
       await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note: action === 'modify' ? note : '', ...(picked ? { variant: picked.id, label: picked.label } : {}) }) })
-      toast({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[action] + ' · sends with your notes')
+      toast({ approve: 'Approved', modify: 'Change requested' }[action] + ' · sends with your notes')
       refresh(true)
     }
     return d

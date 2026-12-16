@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { paths, readState, writeState, updateState, setVariantStatus, upsertItem } from '../scripts/lib/core.mjs'
+import { paths, readState, writeState, updateState, upsertItem } from '../scripts/lib/core.mjs'
 import { proposalHtml, propose, parseNotes, parseVariants, breakTags, externalize, excerpt, exportHtml, AFTER_START, AFTER_END } from '../scripts/lib/propose.mjs'
 import { targetUrl, snapshotName, unmangleRoute } from '../scripts/lib/snapshot.mjs'
 import { isServing, portFor, startServer } from '../scripts/lib/serve.mjs'
@@ -130,7 +130,7 @@ test('propose --ids takes the notes and their captured page from state: nothing 
   await assert.rejects(propose(p, {}, { title: 'x', ids: 'n9' }), /no note "n9"/)
 })
 
-test('variants: one file per variant with the labels written for the note; approve one, discard one, the last discards all', async () => {
+test('variants: one file per variant with the labels written for the note; only as many labels as variants', async () => {
   const p = paths(tmp())
   mkdirSync(p.snaps, { recursive: true })
   writeFileSync(join(p.snaps, 'pin-n1.html'), PAGE)
@@ -148,17 +148,6 @@ test('variants: one file per variant with the labels written for the note; appro
   // a plain preview has no variants
   await propose(p, {}, { title: 'Plain', from: 'pin-n1.html' })
   assert.equal(readState(p).items[1].variants, undefined)
-  // discard one, approve another; discarding every one discards the preview
-  updateState(p, (s) => setVariantStatus(s, 'projects-quieter-button', 'a', 'discarded'))
-  let st = readState(p).items[0]
-  assert.deepEqual([st.status, st.variants[0].discarded], ['pending', true])
-  updateState(p, (s) => setVariantStatus(s, 'projects-quieter-button', 'b', 'approved'))
-  st = readState(p).items[0]
-  assert.deepEqual([st.status, st.chosen], ['approved', 'b'])
-  const q = await propose(p, {}, { title: 'Two ways', from: 'pin-n1.html', variants: 2, labels: 'One|Two' })
-  updateState(p, (s) => { setVariantStatus(s, q.slug, 'a', 'discarded'); setVariantStatus(s, q.slug, 'b', 'discarded') })
-  assert.equal(readState(p).items.find((x) => x.slug === q.slug).status, 'discarded')
-  assert.throws(() => updateState(p, (s) => setVariantStatus(s, q.slug, 'z', 'discarded')), /no variant "z"/)
 })
 
 test('notes: JSON array, single object, or plain text', () => {
@@ -339,10 +328,7 @@ test('server: writes need the token and the same origin; a pin saves its page; s
     assert.equal(note.junk, undefined)
     assert.equal(note.snapshot, `.pinpoint/snaps/pin-${note.id}.html`)
     assert.match(readFileSync(join(p.snaps, `pin-${note.id}.html`), 'utf8'), /page/)
-    // one queued answer per preview
     await post('notes', { kind: 'action', action: 'approve', slug: 'a' })
-    await post('notes', { kind: 'action', action: 'discard', slug: 'a' })
-    assert.deepEqual(readState(p).notes.filter((n) => n.kind === 'action').map((n) => n.action), ['discard'])
     // an area keeps a dozen elements, each only its selector, tag and text
     const many = Array.from({ length: 20 }, (_, i) => ({ selector: `li:nth-child(${i + 1})`, tag: 'li', text: 'x'.repeat(200), html: '<li>' }))
     const area = await (await post('notes', { kind: 'area', note: 'tighter', tag: 'ul', rect: { x: 1, y: 2, w: 3, h: 4 }, elements: many })).json()
@@ -450,11 +436,10 @@ test('cli: reply, done and discard end a turn in one command: the message is sho
   assert.equal(readState(p).messages[0].text, 'Preview ready')
   assert.match(run('done', 'a', 'Changed src/x.tsx', '--wait', '--timeout', '0'), /a: implemented; shown[\s\S]*nothing sent yet/)
   assert.ok(readState(p).items[0].archived)
-  assert.match(run('discard', 'c', 'Dropped B', '--variant', 'b'), /variant b discarded/)
   run('discard', 'b', 'Dropped')
   const s = readState(p)
   assert.deepEqual([s.items[1].status, s.items[2].status], ['discarded', 'pending'])
-  assert.deepEqual(s.messages.map((m) => m.text), ['Preview ready', 'Changed src/x.tsx', 'Dropped B', 'Dropped'])
+  assert.deepEqual(s.messages.map((m) => m.text), ['Preview ready', 'Changed src/x.tsx', 'Dropped'])
   assert.throws(() => run('done', 'a'), /done <slug> <text>/)
 })
 

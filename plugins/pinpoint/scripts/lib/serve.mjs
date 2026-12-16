@@ -15,7 +15,7 @@ import { connect as netConnect } from 'node:net'
 import { createReadStream, existsSync, openSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from 'node:fs'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ensureDir, readState, updateState, writeConfig } from './core.mjs'
+import { discardPreview, ensureDir, isShelved, readState, updateState, writeConfig } from './core.mjs'
 
 export const DEFAULT_PORT = 47390
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates')
@@ -394,8 +394,9 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       const note = { id, status: 'queued', created: new Date().toISOString(), ...pick(body), ...(snapshot ? { snapshot: `.pinpoint/snaps/${snapshot}` } : {}), ...(images.length ? { images } : {}), ...(files.length ? { files } : {}) }
       if (note.kind === 'message' && !note.note && !images.length && !files.length && !snapshot) return json(res, 400, { error: refused.length ? 'Nothing to send: ' + refused.join(' · ') : 'An empty message' })
       updateState(p, (s) => {
-        // one queued answer per preview: a changed mind replaces it
-        if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === note.slug))
+        // a changed mind replaces what was not sent yet: one Modify per option, one approval per preview
+        const about = (n) => [n.kind, n.slug, n.action === 'modify', n.action === 'modify' && n.variant].join()
+        if (note.kind === 'action') s.notes = s.notes.filter((n) => !(n.status === 'queued' && about(n) === about(note)))
         s.notes.push(note)
       })
       return json(res, 200, refused.length ? { ...note, refused } : note)
@@ -419,6 +420,9 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       }
       return out ? json(res, 200, out) : json(res, 404, { error: 'not a queued note' })
     }
+    // the person discards a preview, or undoes it: done here, the agent is told with its next notes
+    const d = /^\/api\/previews\/([a-z0-9-]+)\/(discard|restore)$/.exec(path)
+    if (d && req.method === 'POST') return json(res, 200, updateState(p, (s) => discardPreview(s, d[1], d[2] === 'restore')))
     // screenshots: saved as files, the note carries only their paths
     if (path === '/api/shots' && req.method === 'POST') {
       const body = JSON.parse(await readBody(req))
@@ -477,9 +481,11 @@ export function startServer(p, cfg, { port = servePort(cfg), mode: wanted, start
       return
     }
     if (path === '/api/send' && req.method === 'POST') {
+      // `ids`: only those notes (a Modify goes by itself); without, everything waiting
+      const { ids } = JSON.parse((await readBody(req)) || '{}')
       const batch = newId('b')
       const sent = updateState(p, (s) => {
-        const q = s.notes.filter((n) => n.status === 'queued')
+        const q = s.notes.filter((n) => n.status === 'queued' && (!Array.isArray(ids) || ids.includes(n.id)) && !isShelved(s, n))
         for (const n of q) { n.status = 'sent'; n.batch = batch; n.sent = new Date().toISOString() }
         return q.length
       })
