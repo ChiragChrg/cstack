@@ -44,16 +44,19 @@
       // each made from a sent note (propose --ids keeps its id): the conversation links to them
       item('projects-quieter-export', 'Projects: quieter Export button', { notes: [{ id: 'n1', note: 'Make this quieter, it competes with New project' }] }),
       item('settings-save-right', 'Settings: Save on the right', { route: '#/settings', ready: false, notes: [{ id: 'n10', note: 'Also look at this' }] }),
-      item('archive-empty-state', 'Archive: friendlier empty state', { route: '#/empty', variants: clone(VARIANTS), notes: [{ id: 'n9', note: 'Use the guide\'s colours everywhere' }] }),
+      item('archive-empty-state', 'Archive: friendlier empty state', { route: '#/empty', variants: clone(VARIANTS), notes: [{ id: 'n9', note: 'Use the guide\'s colours everywhere' }, { id: 'n11', note: 'Explain what goes here' }] }),
       item('projects-new-button-label', 'Projects: "New project" → "Create"'),
       item('projects-status-colours', 'Projects: status colours', { notes: [{ note: 'Paused should read as grey, not yellow' }, { note: 'Use the brand green for Active and keep the contrast above 4.5:1 on the white table background' }] }),
-      item('settings-plan-select', 'Settings: plan as cards', { status: 'implemented', archived: ago(200), updated: ago(200) }),
+      item('settings-plan-select', 'Settings: plan as cards', { chosen: 'b', variants: [{ id: 'a', label: 'Cards', file: 'settings-plan-select.html' }, { id: 'b', label: 'Radio list', file: 'settings-plan-select.b.html' }], status: 'implemented', archived: ago(200), updated: ago(200) }),
       item('projects-old-header', 'Projects: header spacing', { status: 'discarded', archived: ago(2000), updated: ago(2000) }),
     ],
     notes: [
-      { id: 'n1', status: 'delivered', created: ago(40), sent: ago(40), ...PIN, note: 'Make this quieter, it competes with New project', images: ['.pinpoint/shots/mock-1.svg'] },
-      { id: 'n9', status: 'delivered', created: ago(25), sent: ago(25), kind: 'message', page: 'app', route: '#/projects', note: 'Here is the brand guide and the error log from staging. Use the guide\'s colours everywhere.', files: [{ path: '.pinpoint/files/n9-1-brand-guide.pdf', name: 'brand-guide.pdf', size: 812, type: 'application/pdf' }, { path: '.pinpoint/files/n9-2-errors.log', name: 'errors.log', size: 154, type: 'text/plain' }] },
-      { id: 'n10', status: 'sent', created: ago(3), sent: ago(3), kind: 'message', page: 'projects-quieter-export', slug: 'projects-quieter-export', note: 'Also look at this', files: [{ path: '.pinpoint/files/n10-1-a-very-long-file-name-for-the-quarterly-design-review-final-v3.md', name: 'a-very-long-file-name-for-the-quarterly-design-review-final-v3.md', size: 23, type: 'text/markdown' }], images: ['.pinpoint/shots/ref-2.svg'] },
+      { id: 'n1', ref: '1.1', status: 'delivered', created: ago(40), sent: ago(40), ...PIN, note: 'Make this quieter, it competes with New project', images: ['.pinpoint/shots/mock-1.svg'] },
+      { id: 'n9', ref: '3.1', status: 'delivered', created: ago(25), sent: ago(25), kind: 'message', page: 'app', route: '#/projects', note: 'Here is the brand guide and the error log from staging. Use the guide\'s colours everywhere.', files: [{ path: '.pinpoint/files/n9-1-brand-guide.pdf', name: 'brand-guide.pdf', size: 812, type: 'application/pdf' }, { path: '.pinpoint/files/n9-2-errors.log', name: 'errors.log', size: 154, type: 'text/plain' }] },
+      // grouped with n9 into preview #3: each note keeps a number of its own
+      { id: 'n11', ref: '3.2', status: 'delivered', created: ago(24), sent: ago(24), ...PIN, route: '#/empty', tag: 'h1', text: 'Archive', note: 'Explain what goes here' },
+      { id: 'n12', status: 'delivered', created: ago(22), sent: ago(22), kind: 'message', page: 'archive-empty-state', slug: 'archive-empty-state', note: 'Is the dev server on the new branch?' },
+      { id: 'n10', ref: '2.1', status: 'sent', created: ago(3), sent: ago(3), kind: 'message', page: 'projects-quieter-export', slug: 'projects-quieter-export', note: 'Also look at this', files: [{ path: '.pinpoint/files/n10-1-a-very-long-file-name-for-the-quarterly-design-review-final-v3.md', name: 'a-very-long-file-name-for-the-quarterly-design-review-final-v3.md', size: 23, type: 'text/markdown' }], images: ['.pinpoint/shots/ref-2.svg'] },
       { id: 'a1', status: 'queued', created: ago(1), kind: 'action', action: 'modify', slug: 'projects-new-button-label', title: 'Projects: "New project" → "Create"', note: 'Keep the plus icon' },
       { id: 'a2', status: 'sent', created: ago(2), sent: ago(2), kind: 'action', action: 'approve', slug: 'projects-status-colours', title: 'Projects: status colours' },
       { id: 'n20', status: 'queued', created: ago(1), ...PIN, tag: 'table', text: '', note: 'Rows feel cramped, more padding', selector: 'main > table' },
@@ -138,7 +141,12 @@
     if (path === 'send') {
       const off = (n) => n.kind !== 'message' && S.items.some((x) => x.slug === n.slug && x.status === 'discarded')
       const q = S.notes.filter((n) => n.status === 'queued' && (!body?.ids || body.ids.includes(n.id)) && !off(n))
-      for (const n of q) { n.status = 'sent'; n.sent = new Date().toISOString() }
+      for (const n of q) {
+        n.status = 'sent'; n.sent = new Date().toISOString()
+        // numbered as core.mjs numberRequests does it
+        const it = n.kind !== 'message' && n.action !== 'approve' && S.items.find((x) => x.slug === n.slug)
+        if (it) n.ref = it.n + '.' + (1 + Math.max(0, ...S.notes.filter((x) => x.ref?.split('.')[0] === String(it.n)).map((x) => Number(x.ref.split('.')[1]))))
+      }
       changed()
       if (autoAgent && q.length) {
         setTimeout(() => { for (const n of S.notes) if (n.status === 'sent') { n.status = 'delivered'; n.delivered = new Date().toISOString() } changed() }, 900)

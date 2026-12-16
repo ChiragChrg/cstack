@@ -64,7 +64,7 @@ const PREVIEWS = [
     change: (h, v) => h.replace('No archived projects yet.', { a: '<div data-pinpoint-changed="" style="font-size:40px">🗂️</div>Nothing archived yet', b: 'Nothing archived yet<div data-pinpoint-changed="" style="margin-top:10px"><button class="btn pri">Archive a project</button></div>', c: 'Nothing archived yet<p data-pinpoint-changed="" style="font-size:12px">Tip: finished projects move here after 30 days.</p>' }[v]) },
   { slug: 'projects-new-button-label', title: 'Projects: "New project" → "Create"', route: '#/projects', pin: '<button class="btn pri" onclick="dlg.showModal()">New project</button>', change: (h) => mark(h, 'New project', '', 'Create') },
   { slug: 'projects-status-colours', title: 'Projects: status colours', route: '#/projects', pin: '<span class="badge off">Paused</span>', change: (h) => mark(h, 'Paused', 'style="background:#fff4e0;color:#a15c00"') },
-  { slug: 'settings-plan-select', title: 'Settings: plan as cards', route: '#/settings', pin: '<select>', change: (h) => h },
+  { slug: 'settings-plan-select', title: 'Settings: plan as cards', route: '#/settings', variants: [['a', 'Cards'], ['b', 'Radio list']], pin: '<select>', change: (h) => h },
 ]
 
 const FILES = {

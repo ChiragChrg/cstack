@@ -56,10 +56,13 @@ test('requests are numbered under their preview, once, and no two share a number
   })
   // a message and an approval are about the preview, not requests in it; a queued note can still be removed
   assert.deepEqual(refs(p), { n1: '1.1', n2: '1.2', n3: undefined, n4: '1.3', n5: undefined, n6: undefined, n7: undefined })
+  // a message that becomes a preview is a request in that one, not in the preview it was sent from
+  await propose(p, {}, { title: 'From a message', ids: 'n5', from: 'page.html' })
+  assert.equal(refs(p).n5, '2.1')
   // another preview made from an earlier note does not rename that note
   await propose(p, {}, { title: 'Again', ids: 'n3,n1', from: 'page.html' })
   updateState(p, (s) => { s.notes.find((n) => n.id === 'n6').status = 'sent' })
-  assert.deepEqual(refs(p), { n1: '1.1', n2: '1.2', n3: '2.1', n4: '1.3', n5: undefined, n6: '1.4', n7: undefined })
+  assert.deepEqual(refs(p), { n1: '1.1', n2: '1.2', n3: '3.1', n4: '1.3', n5: '2.1', n6: '1.4', n7: undefined })
 })
 
 test('a note saved while propose is at work is not lost', async () => {

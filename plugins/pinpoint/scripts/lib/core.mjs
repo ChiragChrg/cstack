@@ -106,15 +106,15 @@ function numberItems(s) {
 
 /**
  * Every request (a pin, an area, a screenshot, a Modify) gets a number under its preview (`ref`: "3.2" is the second
- * request of preview #3) once it is sent and has a preview, and keeps it. A message or an approval is about a preview, not
- * a request in it: no number. Sent notes are never removed, so the highest number given is the last one.
+ * request of preview #3) once it is sent and has a preview, and keeps it. An approval, or a message that did not itself
+ * become a preview, is about a preview and not a request in it: no number. Sent notes are never removed, so the highest number given is the last one.
  */
 function numberRequests(s) {
   const last = {}
   for (const n of s.notes) if (n.ref) { const [item, k] = n.ref.split('.').map(Number); last[item] = Math.max(last[item] || 0, k) }
   for (const n of s.notes) {
-    if (n.ref || n.status === 'queued' || n.kind === 'message' || (n.kind === 'action' && n.action !== 'modify')) continue
-    const it = s.items.find((x) => (n.slug ? x.slug === n.slug : (x.notes || []).some((m) => m.id === n.id)))
+    if (n.ref || n.status === 'queued' || (n.kind === 'action' && n.action !== 'modify')) continue
+    const it = s.items.find((x) => (x.notes || []).some((m) => m.id === n.id)) || (n.kind !== 'message' && s.items.find((x) => x.slug === n.slug))
     if (it) n.ref = `${it.n}.${(last[it.n] = (last[it.n] || 0) + 1)}`
   }
 }

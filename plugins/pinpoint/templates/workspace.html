@@ -264,6 +264,8 @@
   .pcard h3 { display: flex; align-items: center; gap: 7px }
   .pcard h3 > span:last-child { min-width: 0 }
   .row .pnum { margin-right: 6px }
+  .pnum.ref { background: none; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2) }
+  .arow { display: flex; align-items: center; gap: 4px } .arow .row { flex: 1; min-width: 0 }
   .plink { margin-top: 10px }
   .plink .btn { width: 100%; height: 30px; font-size: 12.5px; white-space: nowrap }
   .plink .pstate { font-size: 11.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px }
@@ -938,8 +940,8 @@
     n.kind === 'area' ? `area · ${(n.elements || []).length} element${(n.elements || []).length === 1 ? '' : 's'}`
       : n.kind === 'pin' || n.kind === 'pin-preview' ? describe(n.tag || 'element', n.text)
       : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
-        : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}`
-        : n.kind === 'message' ? 'message' + (n.slug ? ' · on ' + n.slug : n.snapshot ? ' · with the page' : '') : ''
+        : n.kind === 'action' ? `${n.action === 'modify' ? 'Change' + (n.variant ? ' to ' + n.variant.toUpperCase() : '') : (n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.label || n.title || n.slug}`
+        : n.kind === 'message' ? 'message' + (n.snapshot ? ' · with the page' : '') : ''
   const optsOf = (n) => (n.variants ? ' · ' + n.variants + ' options' : n.variant && n.kind !== 'action' ? ' · option ' + n.variant.toUpperCase() : '')
   const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`
 
@@ -970,8 +972,12 @@
   // a preview's number, given once by the server and never reused, so the chat and the Previews tab name it alike
   const numOf = (it) => it.n || S.items.indexOf(it) + 1
   const numTag = (it) => { const n = Number(numOf(it)) || 0; return `<span class="pnum" title="Preview #${n}">#${n}</span>` }
-  // the preview a note is about: the one it was pinned on, else the one the agent made from it (propose --ids)
-  const previewOf = (n) => (n.slug && S.items.find((x) => x.slug === n.slug)) || (n.kind === 'action' ? null : S.items.filter((x) => (x.notes || []).some((m) => m.id === n.id)).pop()) || null
+  // in the chat a filled number is the note's own (#3.2, given once by the server: core.mjs numberRequests), an outlined
+  // one only points at a preview (an approval, a message sent while it was open)
+  const pointTag = (text) => `<span class="pnum ref">${esc(text)}</span>`
+  const noteTag = (n, it) => n.ref ? `<span class="pnum" title="Request ${esc(n.ref)}">#${esc(n.ref)}</span>` : !it ? '' : pointTag(isApproval(n) ? nameOf(it, n.variant ? { id: n.variant } : null) : 'about #' + numOf(it))
+  // the preview a note is about: the one the agent made from it (propose --ids), else the one it was pinned or sent on
+  const previewOf = (n) => S.items.filter((x) => (x.notes || []).some((m) => m.id === n.id)).pop() || (n.slug && S.items.find((x) => x.slug === n.slug)) || null
   // pins and areas queued on an open preview: they change that preview (the agent edits the same file), so they live on its card
   const isRequest = (n) => n.kind !== 'message' && (n.kind !== 'action' || n.action === 'modify')
   const onPreview = (n) => n.status === 'queued' && isRequest(n) && !!n.slug && S.items.some((x) => x.slug === n.slug && x.status === 'pending')
@@ -997,7 +1003,7 @@
     if (!isReady(it)) { el.innerHTML = `<span class="pstate"><i class="spin" aria-hidden="true"></i>Preparing preview…</span>`; return el }
     const nv = (it.variants || []).length
     // an answer about a preview (approve, modify, discard) only leads back to it; "ready" is for what the agent made
-    if (n?.kind === 'action') { el.innerHTML = `<button type="button" class="btn">Open preview${ICON.arrow}</button>`; $('button', el).onclick = () => openCard(it.slug); return el }
+    if (n?.kind === 'action' || (n?.kind === 'message' && !n.ref)) { el.innerHTML = `<button type="button" class="btn">Open preview${ICON.arrow}</button>`; $('button', el).onclick = () => openCard(it.slug); return el }
     el.innerHTML = `<button type="button" class="btn ok">${nv ? nv + ' options ready' : 'Preview ready'}${ICON.arrow}</button>`
     el.title = it.title || it.slug
     $('button', el).onclick = () => openCard(it.slug)
@@ -1050,7 +1056,7 @@
         if (f.n) {
           d.className = 'me'
           const it = previewOf(f.n)
-          d.innerHTML = `<div class="top">${it ? numTag(it) : ''}${chip(where(f.n), f.n.route || '')}</div><div class="text"></div><div class="meta">${f.n.status === 'delivered' ? 'Seen' : 'Sent'} · ${esc(ago(f.at))}</div>`
+          d.innerHTML = `<div class="top">${noteTag(f.n, it)}${chip(where(f.n) + optsOf(f.n), f.n.route || '')}</div><div class="text"></div><div class="meta">${f.n.status === 'delivered' ? 'Seen' : 'Sent'} · ${esc(ago(f.at))}</div>`
           $('.text', d).textContent = f.n.note || ''
           if (!f.n.note) $('.text', d).remove()
           const row = attachments(f.n)
@@ -1074,7 +1080,7 @@
         const k = queued().filter((n) => onPreview(n) && n.slug === it.slug).length
         const b = document.createElement('button')
         b.type = 'button'; b.className = 'qlink'
-        b.innerHTML = `${numTag(it)}<span class="t"></span><span class="n">${k} note${k === 1 ? '' : 's'} · not sent</span>${ICON.arrow}`
+        b.innerHTML = `${pointTag('#' + numOf(it))}<span class="t"></span><span class="n">${k} note${k === 1 ? '' : 's'} · not sent</span>${ICON.arrow}`
         $('.t', b).textContent = it.title || it.slug
         b.onclick = () => openCard(it.slug)
         box.appendChild(b)
@@ -1091,13 +1097,24 @@
     if (panel === 'archive') {
       if (!archive.length) { body.innerHTML = '<div class="welcome"><b>Nothing archived</b>Implemented and discarded previews land here.</div>'; return }
       for (const it of archive.sort((a, b) => String(b.archived || b.updated).localeCompare(String(a.archived || a.updated)))) {
+        const row = document.createElement('div')
+        row.className = 'arow'
         const a = document.createElement('a')
         a.className = 'row'; a.target = '_blank'; a.rel = 'noopener'
-        a.href = '/__pinpoint/p/' + encodeURIComponent(it.file || it.slug + '.html')
+        // with options: the one that was approved
+        const v = (it.variants || []).find((x) => x.id === it.chosen)
+        a.href = '/__pinpoint/p/' + encodeURIComponent(v?.file || it.file || it.slug + '.html')
         a.title = it.status[0].toUpperCase() + it.status.slice(1)
-        a.innerHTML = `<i class="st ${esc(it.status)}"></i>${numTag(it)}<span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
+        a.innerHTML = `<i class="st ${esc(it.status)}"></i><span class="pnum">${esc(nameOf(it, v))}</span><span class="t"></span><span class="w">${esc(ago(it.archived || it.updated))}</span>`
         $('.t', a).textContent = it.title || it.slug
-        body.appendChild(a)
+        row.append(a)
+        if (it.status === 'discarded') {
+          const b = document.createElement('button')
+          b.type = 'button'; b.className = 'btn quiet'; b.textContent = 'Restore'; b.setAttribute('aria-label', 'Restore preview #' + numOf(it))
+          b.onclick = async () => { b.disabled = true; try { await api('previews/' + it.slug + '/restore', { method: 'POST', body: '{}' }) } catch (err) { toast(err.message); return refresh(true) } await refresh(true); openCard(it.slug) }
+          row.append(b)
+        }
+        body.appendChild(row)
       }
       return
     }
@@ -1519,7 +1536,7 @@
   // ---------- state + live updates ----------
   // force: redraw even while something in the panel has focus (after the panel's own action)
   // redraws only what changed: rebuilding the panel reloads every preview thumbnail
-  let drawn = '', readySeen = null
+  let drawn = '', readySeen = null, backSeen = null
   async function refresh(force) {
     try { S = await api('state') } catch { return }
     if (current !== 'app' && !openable(current)) show('app')
@@ -1528,6 +1545,13 @@
     const nowReady = pending().filter(isReady).map((x) => x.slug)
     if (readySeen) for (const it of pending()) if (isReady(it) && !readySeen.includes(it.slug)) toast('Preview ready: ' + (it.title || it.slug))
     readySeen = nowReady
+    // a change the person asked for came back: say which option it was
+    const back = S.notes.filter((n) => n.slug && isRequest(n) && answeredAt(n)).map((n) => n.id)
+    if (backSeen) for (const it of pending()) {
+      const fresh = S.notes.filter((n) => n.slug === it.slug && back.includes(n.id) && !backSeen.has(n.id))
+      if (fresh.length) toast([...new Set(fresh.map((n) => nameOf(it, n.variant ? { id: n.variant } : null)))].join(', ') + ' updated')
+    }
+    backSeen = new Set(back)
     const sig = JSON.stringify([S.items, S.notes, S.messages])
     if (!force && sig === drawn) return
     drawTabs()
@@ -1541,7 +1565,8 @@
     if (current !== 'app' && files.some((f) => f === fileOf(S.items.find((x) => x.slug === current) || { slug: current }))) {
       frame.src = srcFor(current)
       if (compare) frameB.src = srcFor(current)
-      toast('Preview updated')
+      const it = S.items.find((x) => x.slug === current)
+      if (it) toast(nameOf(it, pickedOf(current)) + ' updated')
     }
   })
   es.addEventListener('issue', (e) => { S.appIssue = JSON.parse(e.data).issue; drawIssue() })
