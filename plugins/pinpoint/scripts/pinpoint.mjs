@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { addMessage, ensureDir, ensureIgnored, isShelved, moveLegacyDir, paths, readConfig, readState, repoRoot, setStatus, takenSlugs, uniqueSlug, updateState, upsertItem } from './lib/core.mjs'
 import { detect, setDev } from './lib/detect.mjs'
 import { runBuild } from './lib/build.mjs'
+import { variantFile } from './lib/propose.mjs'
 import { appMode, devUp, isServing, portFor, serveOrigin, servePort, startServer } from './lib/serve.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -95,7 +96,9 @@ export function formatNote(n, i) {
         : n.kind === 'area'
           ? `AREA${n.slug ? ` ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : ''} · ${n.route || '/'} · ${(n.elements || []).length} element(s) in <${n.tag}>`
         : `${n.kind === 'pin-preview' ? `PIN ON PREVIEW "${n.slug}"${n.variant ? `, variant ${n.variant}` : ''}` : 'PIN'} · ${n.route || '/'} · <${n.tag}>${n.text ? ` "${String(n.text).slice(0, 80)}"` : ''}`
-  out.push(`[${i}] ${head}   (id ${n.id})`)
+  out.push(`[${i}] ${head}   (id ${n.id}${n.ref ? `, #${n.ref}` : ''})`)
+  // a change to a preview: the one file it is about, so it never lands in another option's
+  if (n.slug && (n.kind === 'pin-preview' || n.kind === 'area' || n.action === 'modify')) out.push(`    edit: .pinpoint/${variantFile(n.slug, n.variant || 'a')}`)
   if (n.note) out.push(`    note: ${String(n.note).replace(/\n/g, '\n          ')}`)
   if (n.variants) out.push(`    options: ${n.variants} (make ${n.variants} different variants of this change, each named for its approach)`)
   if (n.selector) out.push(`    selector: ${n.selector}`)
@@ -232,7 +235,9 @@ async function main() {
       const { propose } = await import('./lib/propose.mjs')
       const r = await propose(p, readConfig(p) || {}, opt)
       const [a, b] = r.map.after
-      console.log(`preview: ${rel(r.file)}  (slug ${r.slug})${r.files.length > 1 ? `, variants: ${r.files.slice(1).map(rel).join(', ')}` : ''}`)
+      const mine = readState(p), item = mine.items.find((x) => x.slug === r.slug)
+      const requests = mine.notes.filter((n) => n.ref && item.notes.some((m) => m.id === n.id)).map((n) => `#${n.ref} (${n.id})`)
+      console.log(`preview #${item.n}: ${rel(r.file)}  (slug ${r.slug}${requests.length ? `, requests ${requests.join(', ')}` : ''})${r.files.length > 1 ? `, variants: ${r.files.slice(1).map(rel).join(', ')}` : ''}`)
       console.log(`edit lines ${a}-${b} only (the After). Never Read the whole file: use \`excerpt ${r.slug}\`, or Read with offset/limit.`)
       console.log(r.map.pinned.length ? `pinned element(s) at line ${r.map.pinned.join(', ')}` : 'no pinned element marked in this page: `excerpt <slug> --find "<text or class>"`')
       return
@@ -241,7 +246,7 @@ async function main() {
     case 'excerpt': {
       const slug = pos[0]
       if (!slug) throw new Error('excerpt <slug> [--variant <id>] [--find <text>] [--context <n>]')
-      const { excerpt, variantFile } = await import('./lib/propose.mjs')
+      const { excerpt } = await import('./lib/propose.mjs')
       const f = join(p.dir, variantFile(slug, typeof opt.variant === 'string' ? opt.variant.toLowerCase() : 'a'))
       if (!existsSync(f)) throw new Error(`no preview file ${rel(f)}`)
       console.log(`${rel(f)}\n` + excerpt(readFileSync(f, 'utf8'), { find: opt.find, context: Number(opt.context) || 8 }))
@@ -251,7 +256,7 @@ async function main() {
     case 'export': {
       const slug = pos[0]
       if (!slug) throw new Error('export <slug> [--variant <id>] [--out <file>]')
-      const { exportHtml, variantFile } = await import('./lib/propose.mjs')
+      const { exportHtml } = await import('./lib/propose.mjs')
       const name = variantFile(slug, typeof opt.variant === 'string' ? opt.variant.toLowerCase() : 'a')
       const f = join(p.dir, name)
       if (!existsSync(f)) throw new Error(`no preview file ${rel(f)}`)
@@ -266,7 +271,7 @@ async function main() {
       if (sub === 'list' || !sub) {
         const s = readState(p)
         const items = opt.all ? s.items : s.items.filter((x) => x.status === 'pending')
-        for (const x of items) console.log(`${x.status.padEnd(11)} ${x.slug}  ${x.title || ''}`)
+        for (const x of items) console.log(`${x.status.padEnd(11)} #${x.n}  ${x.slug}  ${x.title || ''}`)
         if (!items.length) console.log('(none)')
         return
       }

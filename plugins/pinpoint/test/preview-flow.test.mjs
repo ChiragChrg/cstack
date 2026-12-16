@@ -146,6 +146,25 @@ test('a preview whose approval was sent can no longer be discarded; one still wa
   } finally { server.close() }
 })
 
+test('the agent sees the numbers the person sees, and the one file each change is for', () => {
+  const at = { status: 'sent', slug: 's', note: 'quieter' }
+  const { p, run } = repo({ items: [{ slug: 's', title: 'S', status: 'pending', variants: OPTIONS }], notes: [
+    { ...at, id: 'n1', kind: 'action', action: 'modify', variant: 'b' },
+    { ...at, id: 'n2', kind: 'pin-preview', variant: 'a', tag: 'p' },
+    { ...at, id: 'n3', kind: 'area', variant: 'c', tag: 'p' },
+    { ...at, id: 'n4', kind: 'action', action: 'approve', variant: 'b' },
+    { id: 'n5', status: 'sent', kind: 'pin', tag: 'p', note: 'new' },
+  ] })
+  const out = run('wait', '--timeout', '0')
+  assert.match(out, /MODIFY preview "s", variant b.*\(id n1, #1\.1\)\n    edit: \.pinpoint\/s\.b\.html\n/)
+  assert.match(out, /\(id n2, #1\.2\)\n    edit: \.pinpoint\/s\.html\n/)
+  assert.match(out, /\(id n3, #1\.3\)\n    edit: \.pinpoint\/s\.c\.html\n/)
+  assert.equal(out.match(/edit:/g).length, 3) // not for an approval or a note on the app
+  writeFileSync(join(p.snaps, 'page.html'), PAGE)
+  assert.match(run('propose', '--title', 'New', '--ids', 'n5', '--from', 'page.html'), /preview #2: \.pinpoint\/new\.html  \(slug new, requests #2\.1 \(n5\)\)/)
+  assert.match(run('state', 'list'), /pending\s+#1  s  S/)
+})
+
 test('once a preview is being built, its unsent changes are gone; messages and other previews keep theirs', () => {
   const { p, run } = repo({ items: [{ slug: 's', title: 'S', status: 'pending', variants: OPTIONS }, { slug: 't', title: 'T', status: 'pending' }], notes: [
     { id: 'n1', status: 'queued', kind: 'pin-preview', slug: 's', variant: 'a', note: 'for an option not chosen' },

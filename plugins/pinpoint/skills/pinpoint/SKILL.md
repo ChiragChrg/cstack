@@ -33,7 +33,8 @@ Rare cases are in `${CLAUDE_PLUGIN_ROOT}/skills/pinpoint/references/`: `wait` na
    element to add a note; press **Send** when ready.
 
 ## 2. The loop
-When `wait` finishes it has printed the notes (each with its `(id …)`). Handle all of them, then end the turn with
+When `wait` finishes it has printed the notes, each with its id and any number the person sees (`#3.2`:
+request 2 of preview #3). Handle all of them, then end the turn with
 **one** background command that shows your reply and waits for the next notes: `$LM reply "<one or two
 sentences>" --wait`, or `done`/`discard` below. Keep one waiting for as long as the person is reviewing.
 
@@ -53,8 +54,8 @@ the words. For each change (group notes that belong together):
   (`references/options.md`).
 
 ### PIN ON PREVIEW "<slug>", or MODIFY preview "<slug>"
-Edit the After of the same `<slug>.html` (never a new file), `$LM state note <slug> "<the note>"`, reply with what
-changed. The open preview reloads by itself.
+Edit the After of the file on its `edit:` line (no other, never a new one), `$LM state note <slug> "<the note>"`, reply
+with what changed. It reloads by itself.
 
 ### MESSAGE
 Chat, not a pin. Answer with `reply`. Its `file:` lines are paths: open one only if the message needs it.
@@ -69,8 +70,8 @@ Chat, not a pin. Answer with `reply`. Its `file:` lines are paths: open one only
 5. `$LM done <slug> "<changed files and what to look at>" --wait`. In your answer, propose a commit message in the
    user's format. Do not commit.
 
-### DISCARD preview "<slug>"
-`$LM discard <slug> "<one line>" --wait`. The file stays as the record.
+### DISCARDED / RESTORED
+The person did it: stop work on a discarded one. If asked to in words: `$LM discard <slug> "…" --wait`.
 
 ### SESSION ENDED
 The person pressed **Disconnect**: Pinpoint stopped (and the dev server, if it started it), and `open` exited. End

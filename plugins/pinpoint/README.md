@@ -52,19 +52,21 @@ Then:
 |---|---|
 | press **Point** and click any element (buttons, inputs and disabled controls too), or drag a box over an area, say what should change, then **Send** | saves the page exactly as you saw it and makes a preview, numbered **#n** and listed under **Previews** |
 | type in the message box at the bottom of the panel: a question, a request, with images, PDFs or text files attached (click the clip, drop, or paste with Ctrl+V); turn on **Include page** to send the screen you are looking at with it | answers in the chat; opens a file only when the message needs it; makes a preview when you ask for a change on the page you sent |
-| look at a preview: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it (the note lands on that preview's card), or write a note and press **Modify** | edits that same preview, keeping its number |
-| press **Approve** | implements it in your source, runs the project's check (e.g. typecheck), moves it to the **Archive** |
-| press **Discard** | archives it, changes nothing |
+| look at a preview: **Before / After**, **Slide** (drag a handle across) or **Split** (side by side), **Changes** outlines what changed; point at something in it (the note lands on that preview's card), or press **Modify**, write a note and press **Send change**: it goes at once | edits that same preview (with options, only the one you picked), keeping its number |
+| press **Approve**: it waits in the message box, where you can still remove it, until you press **Send** | implements it in your source, runs the project's check (e.g. typecheck), moves it to the **Archive** |
+| press **Discard** | nothing: the preview goes to the **Archive** at once, with all its options. **Undo** or **Restore** brings it back |
 | open **Connected** (the header button: it says **Connect** when nothing is on the stage, **Connecting…** while the dev server starts) and press **Disconnect**, then **Stop** | Pinpoint stops, and so does the dev server if Pinpoint started it (one you started yourself keeps running); Claude stops waiting for notes. Unsent notes stay saved for next time |
 
 The **Notes** tab is one chat: what you sent, Claude's replies, and at the bottom what is not sent yet, which you can
-still edit or remove. **Send** sends your message and every waiting note together. A sent note links to the preview
-made from it (**#n**, **Preview ready**). Start a note with `!` to skip the preview and have it implemented straight
+still edit or remove. **Send** sends your message, the notes on your app and your approvals together. A sent note links to
+the preview made from it (**Preview ready**) and has a number of its own: **#3.2** is the second request of preview **#3**.
+An outlined number only points at a preview. Start a note with `!` to skip the preview and have it implemented straight
 away.
 
 Not sure which way to go? Turn on **Options** in the note (2 or 3), or ask for options in words: Claude makes that
 many genuinely different variants, each named for its approach. Pick one on the preview card or with the A / B / C
-tabs on the stage, then **Approve** it; discarding one keeps the others. Options are off unless you ask.
+tabs on the stage, then **Approve** it: that settles the others too. Each button
+names the option it acts on, and you can change one while Claude updates another. Options are off unless you ask.
 
 ### Where your app runs
 
