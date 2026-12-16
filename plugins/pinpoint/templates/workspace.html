@@ -166,11 +166,15 @@
   .vrow { display: grid; gap: 4px; margin-top: 10px }
   .vrow button { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line-2); background: none; border-radius: 8px; padding: 6px 8px; color: var(--ink-2); font-size: 12px; text-align: left }
   .vrow button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 }
-  .vrow button small { color: var(--ink-3); font-size: 10.5px; margin-left: 6px }
-  .vrow button .ico { width: 13px; height: 13px; color: var(--brand-ink); margin-left: 6px }
+  .vrow button small { font-size: 11px; margin-left: 6px; flex: none } .vrow small.ok { color: var(--ok-ink) } .vrow small.busy { color: var(--pin) }
   .vrow button:hover { color: var(--ink); border-color: var(--ink-3) }
   .vrow button[aria-pressed=true] { border-color: var(--brand); background: var(--brand-tint); color: var(--ink) }
-  .vrow button:disabled { text-decoration: line-through; opacity: .5; cursor: default }
+  .thumb .which { position: absolute; left: 8px; top: 8px; background: rgba(0, 0, 0, .72); color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px }
+  .cstate { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 9px; background: var(--bg); font-size: 12px; color: var(--ink-2) } .cstate > span:not(.pnum) { flex: 1; min-width: 0 }
+  .cstate.gone { margin: 0 0 10px; background: var(--raise) }
+  .cqueue { display: grid; gap: 4px; margin-bottom: 6px } .cqueue > div { display: flex; align-items: center; min-width: 0; border: 1px solid rgba(95, 214, 143, .35); border-radius: 8px }
+  .cqueue button { border: 0; background: none } .cqueue .t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 5px 4px 5px 6px; font-size: 12px; text-align: left } .cqueue .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .cqueue .rm { display: grid; place-items: center; width: 30px; align-self: stretch; color: var(--ink-3) } .cqueue .rm:hover { color: var(--err) } .cqueue .rm .ico { width: 13px; height: 13px }
   .pop-attach .n { position: absolute; top: -4px; right: -4px; min-width: 14px; height: 14px; border-radius: 7px; background: var(--brand); color: #fff; font: 600 9px/14px var(--sans); padding: 0 3px }  .issue { position: absolute; z-index: 6; left: 50%; top: 12px; transform: translateX(-50%); width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--panel); border: 1px solid rgba(245, 165, 36, .45); box-shadow: 0 12px 34px rgba(0, 0, 0, .45); font-size: 12.5px; color: var(--ink-2) }
   .issue .ico { color: var(--pin); margin-top: 2px }
   .issue b { color: var(--ink); font-weight: 600; display: block }
@@ -287,7 +291,6 @@
   .pcard .in { padding: 10px 12px 12px }
   .pcard h3 { margin: 0; font-size: 13px; font-weight: 600 }
   /* notes pointed on this preview, waiting to be sent as its Modify */
-  .pcard.has-changes { border-color: var(--line-2) }
   .qchanges { margin: 10px 0 0; padding: 8px; border-radius: 9px; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
   .qchanges .h { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-2) }
   .qchanges .h .ico { width: 13px; height: 13px; color: var(--brand-ink) }
@@ -309,7 +312,7 @@
   .thumb.wait .spin { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pin); margin-right: 8px }
   .pcard .btn:disabled { opacity: 1 }
   .pcard .btn.ok:disabled { background: transparent; border-color: rgba(95, 214, 143, .35); color: var(--ok-ink) }
-  .acts { display: flex; gap: 6px; margin-top: 10px; align-items: center }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center }
   /* a fixed-height button must never wrap: the status text beside it gives way instead */
   .acts .btn { flex: none; white-space: nowrap }
   .acts .state { min-width: 0; line-height: 1.3 }
@@ -414,6 +417,7 @@
     <div class="pbody" id="pbody"></div>
     <div class="pfoot">
       <form class="composer" id="composer" autocomplete="off">
+        <div class="cqueue" id="cqueue" hidden></div>
         <textarea id="msg" rows="1" placeholder="Message the agent…" aria-label="Message the agent"></textarea>
         <div class="cfiles" id="cfiles" hidden></div>
         <input type="file" id="cfile" multiple hidden>
@@ -499,15 +503,22 @@
   const openable = (id) => isCap(id) ? !!capOf(id) : S.items.some((x) => x.slug === id && x.status === 'pending' && isReady(x))
   // notes on a discarded preview are not sent (the server keeps them for an undo)
   const queued = () => S.notes.filter((n) => n.status === 'queued' && !(n.slug && n.kind !== 'message' && S.items.some((x) => x.slug === n.slug && x.status === 'discarded')))
-  const vpick = {}
-  const liveVariants = (it) => (it?.variants || []).filter((v) => !v.discarded)
+  // what this tab remembers through a reload: the option picked per preview, the change being typed and when each was
+  // last looked at per option ("slug:b", or "slug:" without options). Storage can be off: then it lasts until a reload
+  const KEPT = 'pinpoint-cards:' + (LM.app || '')
+  const kept = { pick: {}, draft: {}, seen: {}, since: new Date().toISOString() }
+  try { Object.assign(kept, JSON.parse(sessionStorage.getItem(KEPT) || '{}')) } catch {}
+  const keep = () => { try { sessionStorage.setItem(KEPT, JSON.stringify(kept)) } catch {} }
+  const optKey = (slug, v) => slug + ':' + (v?.id || '')
+  const looked = (slug) => { kept.seen[optKey(slug, pickedOf(slug))] = new Date().toISOString(); keep() }
   function pickedOf(slug) {
-    const vs = liveVariants(S.items.find((x) => x.slug === slug))
-    return vs.find((v) => v.id === vpick[slug]) || vs[0] || null
+    const vs = S.items.find((x) => x.slug === slug)?.variants || []
+    return vs.find((v) => v.id === kept.pick[slug]) || vs[0] || null
   }
   const fileOf = (it) => pickedOf(it.slug)?.file || it.file || it.slug + '.html'
   function pickVariant(slug, id) {
-    vpick[slug] = id
+    kept.pick[slug] = id
+    looked(slug)
     if (current === slug) { frame.src = srcFor(slug); if (compare) frameB.src = srcFor(slug) }
     drawTabs(); drawPanel()
   }
@@ -521,6 +532,7 @@
     if (id !== 'app' && !openable(id)) id = 'app'
     const changedTab = id !== current
     current = id
+    if (id !== 'app' && !isCap(id)) looked(id)
     const src = srcFor(id)
     $('#empty').hidden = !!src
     if (!src) {
@@ -539,7 +551,7 @@
     drawIssue()
     $('#back-app').hidden = current === 'app'
     const vit = current !== 'app' && S.items.find((x) => x.slug === current)
-    const vs = liveVariants(vit)
+    const vs = (vit && vit.variants) || []
     const seg = $('#var-seg')
     seg.hidden = vs.length < 2
     if (!seg.hidden) {
@@ -818,7 +830,7 @@
       await api('notes', { method: 'POST', body: JSON.stringify(body) })
       closePop()
       const it = S.items.find((x) => x.slug === body.slug && x.status === 'pending')
-      if (it) { toast('Added to preview #' + numOf(it) + ' · Modify'); await refresh(true); openCard(it.slug) } else { toast('Note added'); setPanel('notes') }
+      if (it) { toast('Added to ' + nameOf(it, pickedOf(it.slug)) + ' · not sent yet'); await refresh(true); openCard(it.slug) } else { toast('Note added'); setPanel('notes') }
     } catch (err) { toast('Could not save the note: ' + err.message) } finally { add.disabled = false; add.textContent = 'Add' }
   }
 
@@ -914,8 +926,11 @@
 
   // ---------- side panel ----------
   for (const b of document.querySelectorAll('.ptab')) b.onclick = () => setPanel(b.dataset.p)
+  // discarded a moment ago: an Undo stands in the card's place until another tab is opened
+  const justDiscarded = new Set()
   function setPanel(p) {
     panel = p
+    justDiscarded.clear()
     for (const b of document.querySelectorAll('.ptab')) b.setAttribute('aria-selected', String(b.dataset.p === p))
     drawPanel()
   }
@@ -925,13 +940,13 @@
       : n.kind === 'shot' ? `${(n.images || []).length} screenshot${(n.images || []).length === 1 ? '' : 's'}${n.where ? ' · ' + n.where : ''}`
         : n.kind === 'action' ? `${(n.action || '')[0]?.toUpperCase() + (n.action || '').slice(1)} · ${n.title || n.slug}`
         : n.kind === 'message' ? 'message' + (n.slug ? ' · on ' + n.slug : n.snapshot ? ' · with the page' : '') : ''
-  const optsOf = (n) => (n.variants ? ' · ' + n.variants + ' options' : n.variant && n.kind !== 'action' ? ' · variant ' + n.variant.toUpperCase() : '')
+  const optsOf = (n) => (n.variants ? ' · ' + n.variants + ' options' : n.variant && n.kind !== 'action' ? ' · option ' + n.variant.toUpperCase() : '')
   const chip = (text, title) => `<span class="chip"${title ? ` title="${esc(title)}"` : ''}><span>${esc(text)}</span></span>`
 
-  function queuedCard(n) {
+  function queuedCard(n, onCard) { // onCard: under its option, which need not be named again
     const el = document.createElement('div')
     el.className = 'note'
-    el.innerHTML = `${chip(where(n) + optsOf(n), n.route || '')}<div class="text"></div>
+    el.innerHTML = `${onCard && n.kind === 'action' ? '' : chip(where(n) + (onCard ? '' : optsOf(n)), n.route || '')}<div class="text"></div>
       <div class="tools"><button type="button" data-a="edit" title="Edit">${ICON.edit}</button><button type="button" data-a="rm" title="Remove">${ICON.trash}</button></div>`
     $('.text', el).textContent = n.note || (n.kind === 'action' ? '' : '')
     if (!n.note) $('.text', el).remove()
@@ -958,7 +973,21 @@
   // the preview a note is about: the one it was pinned on, else the one the agent made from it (propose --ids)
   const previewOf = (n) => (n.slug && S.items.find((x) => x.slug === n.slug)) || (n.kind === 'action' ? null : S.items.filter((x) => (x.notes || []).some((m) => m.id === n.id)).pop()) || null
   // pins and areas queued on an open preview: they change that preview (the agent edits the same file), so they live on its card
-  const onPreview = (n) => n.status === 'queued' && n.kind !== 'action' && n.kind !== 'message' && !!n.slug && S.items.some((x) => x.slug === n.slug && x.status === 'pending')
+  const isRequest = (n) => n.kind !== 'message' && (n.kind !== 'action' || n.action === 'modify')
+  const onPreview = (n) => n.status === 'queued' && isRequest(n) && !!n.slug && S.items.some((x) => x.slug === n.slug && x.status === 'pending')
+  // the chat's Send takes everything that waits, except changes to a preview: those go from its card
+  const forChat = () => queued().filter((n) => !onPreview(n))
+  const isApproval = (n) => n.kind === 'action' && n.action === 'approve'
+  // sent, and the agent has not answered since it got it (the same rule as core.mjs isOpen)
+  const answeredAt = (n) => (n.status === 'delivered' && S.messages.find((m) => m.at > (n.delivered || n.sent))?.at) || null
+  const isOpen = (n) => n.status !== 'queued' && !answeredAt(n)
+  const nameOf = (it, v) => '#' + numOf(it) + (v ? ' ' + v.id.toUpperCase() : '')
+  /** One option of a preview (v is null when it has none): its unsent changes, and where the agent is with it. */
+  function optionState(it, v) {
+    const mine = S.notes.filter((n) => n.slug === it.slug && isRequest(n) && (!v || (n.variant || it.variants[0].id) === v.id))
+    const updated = mine.map(answeredAt).filter(Boolean).sort().pop()
+    return { unsent: mine.filter(onPreview), working: mine.some(isOpen), updated: !!updated && updated > (kept.seen[optKey(it.slug, v)] || kept.since) }
+  }
 
   // the preview the agent made from a note (propose --ids keeps the note's id): its state, and a way to it
   function previewLink(it, n) {
@@ -966,7 +995,7 @@
     el.className = 'plink'
     if (it.status !== 'pending') { el.innerHTML = `<span class="pstate">Preview ${esc(it.status)}</span>`; return el }
     if (!isReady(it)) { el.innerHTML = `<span class="pstate"><i class="spin" aria-hidden="true"></i>Preparing preview…</span>`; return el }
-    const nv = (it.variants || []).filter((v) => !v.discarded).length
+    const nv = (it.variants || []).length
     // an answer about a preview (approve, modify, discard) only leads back to it; "ready" is for what the agent made
     if (n?.kind === 'action') { el.innerHTML = `<button type="button" class="btn">Open preview${ICON.arrow}</button>`; $('button', el).onclick = () => openCard(it.slug); return el }
     el.innerHTML = `<button type="button" class="btn ok">${nv ? nv + ' options ready' : 'Preview ready'}${ICON.arrow}</button>`
@@ -990,13 +1019,17 @@
     const body = $('#pbody')
     if (shown) scrolls[shown] = { top: body.scrollTop, end: body.scrollHeight - body.clientHeight - body.scrollTop < 40 }
     shown = panel
+    const ta = document.activeElement?.dataset?.draft && body.contains(document.activeElement) ? document.activeElement : null
+    const typing = ta && { key: ta.dataset.draft, a: ta.selectionStart, b: ta.selectionEnd }
     renderPanel(body)
+    const back = typing && body.querySelector(`textarea[data-draft="${CSS.escape(typing.key)}"]`)
+    if (back) { back.focus({ preventScroll: true }); back.setSelectionRange(typing.a, typing.b) }
     const at = scrolls[panel]
     body.scrollTop = !at ? (panel === 'notes' ? body.scrollHeight : 0) : at.end && panel === 'notes' ? body.scrollHeight : at.top
   }
   function renderPanel(body) {
     body.innerHTML = ''
-    const q = queued(), archive = S.items.filter((x) => x.status !== 'pending')
+    const q = forChat(), archive = S.items.filter((x) => x.status !== 'pending')
     $('#c-notes').textContent = q.length || ''
     $('#c-notes').classList.toggle('hot', q.length > 0)
     $('#c-previews').textContent = pending().length || ''
@@ -1031,14 +1064,14 @@
         box.appendChild(d)
       }
       // not sent yet: chat bubbles you can still edit or remove; notes on a preview show as one row that opens its card
-      for (const n of q.filter((n) => !onPreview(n))) {
+      for (const n of q.filter((n) => !isApproval(n))) {
         const c = queuedCard(n)
         c.classList.add('me', 'pending')
         c.insertAdjacentHTML('beforeend', '<div class="meta">Not sent yet</div>')
         box.appendChild(c)
       }
-      for (const it of S.items.filter((x) => q.some((n) => onPreview(n) && n.slug === x.slug))) {
-        const k = q.filter((n) => onPreview(n) && n.slug === it.slug).length
+      for (const it of S.items.filter((x) => queued().some((n) => onPreview(n) && n.slug === x.slug))) {
+        const k = queued().filter((n) => onPreview(n) && n.slug === it.slug).length
         const b = document.createElement('button')
         b.type = 'button'; b.className = 'qlink'
         b.innerHTML = `${numTag(it)}<span class="t"></span><span class="n">${k} note${k === 1 ? '' : 's'} · not sent</span>${ICON.arrow}`
@@ -1050,9 +1083,9 @@
       return
     }
     if (panel === 'previews') {
-      const list = pending()
+      const list = S.items.filter((x) => x.status === 'pending' || justDiscarded.has(x.slug))
       if (!list.length) { body.innerHTML = '<div class="welcome"><b>No previews yet</b>Send some notes. Each change comes back here as a preview to approve.</div>'; return }
-      for (const it of list) body.appendChild(previewCard(it))
+      for (const it of list) body.appendChild(it.status === 'pending' ? previewCard(it) : discardedRow(it))
       return
     }
     if (panel === 'archive') {
@@ -1072,17 +1105,13 @@
 
   function previewCard(it) {
     const d = document.createElement('div'); d.className = 'pcard' + (current === it.slug ? ' viewing' : ''); d.dataset.slug = it.slug
-    // the latest answer given since the preview last changed: queued (can be undone) or already with the agent
-    const answer = S.notes.filter((n) => n.kind === 'action' && n.slug === it.slug && String(n.created) > String(it.updated)).sort((a, b) => String(a.created).localeCompare(String(b.created))).pop()
     d.innerHTML = `<button type="button" class="thumb" title="Open this preview"><iframe loading="lazy" tabindex="-1" title="" src="/__pinpoint/p/${encodeURIComponent(fileOf(it))}"></iframe></button>
       <div class="in"><h3></h3><p class="pmeta" hidden></p><ul aria-label="What you asked"></ul>
-      <textarea hidden placeholder="What should change?"></textarea>
       <div class="acts"></div></div>`
     $('h3', d).innerHTML = numTag(it) + '<span></span>'
     $('h3 span:last-child', d).textContent = it.title || it.slug
     const all = it.variants || []
-    const live = all.filter((v) => !v.discarded)
-    if (all.length) { const m = $('.pmeta', d); m.hidden = false; m.textContent = live.length + ' option' + (live.length === 1 ? '' : 's') + (isReady(it) ? ' · pick one, then approve it' : '') }
+    if (all.length) { const m = $('.pmeta', d); m.hidden = false; m.textContent = all.length + ' options' + (isReady(it) ? ' · pick one, then approve it' : '') }
     // what was asked, unless it only repeats the title
     const ul = $('ul', d)
     for (const n of (it.notes || []).filter((n) => (n.note || n.text) && (n.note || n.text).trim() !== (it.title || '').trim()).slice(0, 2)) { const li = document.createElement('li'); li.textContent = n.note || n.text; ul.appendChild(li) }
@@ -1095,53 +1124,91 @@
     const th = $('.thumb', d), fr = $('iframe', th)
     new ResizeObserver(() => { fr.style.transform = `scale(${th.clientWidth / 1440})` }).observe(th)
     th.onclick = () => show(it.slug)
-    const picked = pickedOf(it.slug)
+    const picked = pickedOf(it.slug), L = picked ? ' ' + picked.id.toUpperCase() : ''
+    const approval = S.notes.filter((n) => isApproval(n) && n.slug === it.slug && (n.status === 'queued' || isOpen(n))).pop()
+    const building = !!approval && approval.status !== 'queued'
     if (all.length) {
+      th.insertAdjacentHTML('beforeend', '<span class="which">Showing' + L + '</span>')
       const row = document.createElement('div')
-      row.className = 'vrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Variants')
-      row.innerHTML = all.map((v) => '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === picked?.id) + '"' + (v.discarded ? ' disabled title="Discarded"' : ' title="Show ' + esc(v.label) + '"') + '><i>' + esc(v.id.toUpperCase()) + '</i><span>' + esc(v.label) + '</span>' + (v.discarded ? '<small>discarded</small>' : v.id === picked?.id ? ICON.check : '') + '</button>').join('')
-      row.onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b && !b.disabled) pickVariant(it.slug, b.dataset.id) }
-      $('textarea', d).before(row)
+      row.className = 'vrow'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Options')
+      row.innerHTML = all.map((v) => {
+        const o = optionState(it, v)
+        const [st, text] = approval?.variant === v.id ? ['ok', building ? 'Building' : 'Approved'] : building ? [] : o.working ? ['busy', 'Updating…'] : o.unsent.length || kept.draft[optKey(it.slug, v)] ? ['busy', 'Not sent'] : o.updated ? ['ok', 'Updated'] : []
+        return '<button type="button" data-id="' + esc(v.id) + '" aria-pressed="' + (v.id === picked.id) + '" title="Show ' + esc(v.label) + '"><i>' + esc(v.id.toUpperCase()) + '</i><span>' + esc(v.label) + '</span>' + (st ? '<small class="' + st + '">' + text + '</small>' : '') + '</button>'
+      }).join('')
+      row.onclick = (e) => { const b = e.target.closest('button[data-id]'); if (b) pickVariant(it.slug, b.dataset.id) }
+      $('.acts', d).before(row)
     }
-    const acts = $('.acts', d)
-    const mine = S.notes.filter((n) => onPreview(n) && n.slug === it.slug)
-    if (mine.length) {
+    cardActions(d, it, picked, approval, building)
+    return d
+  }
+
+  /** The foot of a card: what can be done with the picked option (Approve, Modify) and with the preview (Discard). */
+  function cardActions(d, it, v, approval, building) {
+    const acts = $('.acts', d), L = v ? ' ' + v.id.toUpperCase() : '', key = optKey(it.slug, v)
+    const o = optionState(it, v)
+    const status = (text, undo) => { const s = document.createElement('div'); s.className = 'cstate'; s.innerHTML = '<span></span>' + (undo ? '<button type="button" class="btn" data-a="unapprove">Undo</button>' : ''); $('span', s).textContent = text; acts.before(s) }
+    if (building) { status('The agent is building' + (approval.variant ? ' ' + approval.variant.toUpperCase() : ' it') + ' in your source'); acts.remove(); return }
+    const mineApproved = !!approval && (approval.variant || null) === (v?.id || null)
+    if (mineApproved) status((v ? L.trim() + ' approved' : 'Approved') + '. Waiting in the chat.', true)
+    const modifying = modifyOpen.has(key) || kept.draft[key] || o.unsent.length > 0
+    if (modifying) {
       const box = document.createElement('div')
       box.className = 'qchanges'
-      box.innerHTML = `<div class="h">${ICON.edit}Modify · ${mine.length} note${mine.length === 1 ? '' : 's'}</div>`
-      for (const n of mine) box.appendChild(queuedCard(n))
-      acts.before(box)
-      d.classList.add('has-changes')
+      box.innerHTML = `<div class="h">${ICON.edit}<span></span></div>`
+      $('.h span', box).textContent = v ? 'Change option' + L + ' · ' + v.label : 'Change this preview'
+      for (const n of o.unsent) box.appendChild(queuedCard(n, true))
+      const ta = document.createElement('textarea')
+      ta.dataset.draft = key; ta.value = kept.draft[key] || ''
+      ta.placeholder = 'What should change' + (v ? ' in' + L : '') + '?'; ta.setAttribute('aria-label', ta.placeholder)
+      box.append(ta); acts.before(box)
+      const label = () => { const k = o.unsent.length + (ta.value.trim() ? 1 : 0); const b = $('[data-a=change]', acts); b.textContent = 'Send ' + (k > 1 ? k + ' changes' : 'change') + (v ? ' to' + L : ''); b.disabled = !k }
+      acts.innerHTML = '<button type="button" class="btn pri" data-a="change"></button>' + (o.unsent.length ? '' : '<button type="button" class="btn" data-a="cancel">Cancel</button>')
+      ta.oninput = () => { if (ta.value) kept.draft[key] = ta.value; else delete kept.draft[key]; keep(); label() }
+      label()
+    } else if (mineApproved) { acts.hidden = true } else {
+      if (o.working) status('The agent is updating' + (v ? L : ' this preview'))
+      acts.innerHTML = '<button type="button" class="btn ok" data-a="approve"' + (o.working ? ' disabled title="Wait for the change you asked for"' : '') + '>Approve' + L + (approval ? ' instead' : '') + '</button><button type="button" class="btn" data-a="modify">Modify' + L + '</button>'
     }
-    if (answer) {
-      const vnote = answer.variant ? ' ' + answer.variant.toUpperCase() : ''
-      const done = ({ approve: 'Approved', modify: 'Change requested', discard: 'Discarded' }[answer.action] || answer.action) + (answer.action === 'modify' ? '' : vnote)
-      const working = { approve: 'Agent is implementing it', modify: 'Agent is updating the preview', discard: 'Agent is archiving it' }[answer.action] || ''
-      acts.innerHTML = `<button type="button" class="btn ${answer.action === 'approve' ? 'ok' : ''}" disabled>${answer.action === 'approve' ? ICON.check : ''}${esc(done)}</button>
-        ${answer.status === 'queued' ? '' : `<span class="state">${esc(working)}</span>`}<span class="sp"></span>
-        ${answer.status === 'queued' ? '<button type="button" class="btn quiet undo">Undo</button>' : ''}`
-      const u = $('.undo', acts)
-      if (u) u.onclick = async () => { await api('notes/' + answer.id, { method: 'DELETE' }); refresh(true) }
-      return d
+    // beside Cancel there is no room for it, and Cancel leads back to it
+    if (!$('[data-a=cancel]', acts)) acts.insertAdjacentHTML('beforeend', '<span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + (v ? ' preview' : '') + '</button>')
+    const about = { kind: 'action', slug: it.slug, title: it.title, ...(v ? { variant: v.id, label: v.label } : {}) }
+    const endModify = () => { delete kept.draft[key]; keep(); modifyOpen.delete(key) }
+    const run = {
+      approve: async () => { await api('notes', { method: 'POST', body: JSON.stringify({ ...about, action: 'approve' }) }); toast(nameOf(it, v) + ' approved · press Send in the chat') },
+      unapprove: () => api('notes/' + approval.id, { method: 'DELETE' }),
+      modify: () => { modifyOpen.add(key) },
+      cancel: endModify,
+      // the typed change and the notes pointed on this option go together, at once, and nothing else does
+      change: async () => {
+        const ids = o.unsent.map((n) => n.id), text = (kept.draft[key] || '').trim()
+        if (text) {
+          // one that could not be sent before is still here, and the server keeps one per option: they become one
+          const before = o.unsent.find((n) => n.kind === 'action')
+          ids.push((await api('notes', { method: 'POST', body: JSON.stringify({ ...about, action: 'modify', note: before ? before.note + '\n' + text : text }) })).id)
+        }
+        endModify()
+        await api('send', { method: 'POST', body: JSON.stringify({ ids }) })
+        toast('Sent to the agent · ' + nameOf(it, v))
+      },
+      discard: async () => { await api('previews/' + it.slug + '/discard', { method: 'POST', body: '{}' }); justDiscarded.add(it.slug) },
     }
-    const vl = picked ? ' ' + picked.id.toUpperCase() : ''
-    acts.innerHTML = '<button type="button" class="btn ok" data-a="approve">Approve' + vl + '</button><button type="button" class="btn" data-a="modify">Modify</button><span class="sp"></span><button type="button" class="btn quiet" data-a="discard">Discard' + (picked ? ' preview' : '') + '</button>'
-    const ta = $('textarea', d)
-    acts.onclick = async (e) => {
-      const b = e.target.closest('button[data-a]'); if (!b) return
-      const action = b.dataset.a
-      // the whole preview, whichever option is picked; done at once, without the agent
-      if (action === 'discard') {
-        try { await api('previews/' + it.slug + '/discard', { method: 'POST', body: '{}' }); toast('Preview #' + numOf(it) + ' discarded · in the Archive') } catch (err) { toast(err.message) }
-        return refresh(true)
-      }
-      if (action === 'modify' && ta.hidden) { ta.hidden = false; ta.focus(); b.textContent = 'Send change'; b.classList.add('pri'); return }
-      const note = ta.value.trim()
-      if (action === 'modify' && !note) return ta.focus()
-      await api('notes', { method: 'POST', body: JSON.stringify({ kind: 'action', action, slug: it.slug, title: it.title, note: action === 'modify' ? note : '', ...(picked ? { variant: picked.id, label: picked.label } : {}) }) })
-      toast({ approve: 'Approved', modify: 'Change requested' }[action] + ' · sends with your notes')
-      refresh(true)
-    }
+    $('.in', d).addEventListener('click', async (e) => {
+      const b = e.target.closest('button[data-a]'); if (!b || !run[b.dataset.a]) return // a note's own buttons are its card's
+      b.disabled = true
+      try { await run[b.dataset.a]() } catch (err) { toast(err.message) }
+      await refresh(true)
+      if (b.dataset.a === 'modify') document.querySelector(`#pbody textarea[data-draft="${CSS.escape(key)}"]`)?.focus()
+    })
+  }
+  const modifyOpen = new Set() // options whose change box is open
+
+  function discardedRow(it) {
+    const el = document.createElement('div')
+    el.className = 'cstate gone'
+    el.innerHTML = numTag(it) + '<span>Discarded. It is in the Archive.</span><button type="button" class="btn">Undo</button>'
+    $('button', el).onclick = async () => { try { await api('previews/' + it.slug + '/restore', { method: 'POST', body: '{}' }); justDiscarded.delete(it.slug) } catch (err) { toast(err.message) } refresh(true) }
+    return el
     return d
   }
 
@@ -1229,12 +1296,29 @@
     drawAtt()
   }
   function fit() { msg.style.height = 'auto'; msg.style.height = Math.min(msg.scrollHeight, 160) + 'px' }
-  // the one button: the message (if any) and every queued note go to the agent together
+  // approvals wait here, in sight, until Send
+  function drawApprovals() {
+    const box = $('#cqueue'), list = forChat().filter(isApproval)
+    box.hidden = !list.length
+    box.innerHTML = ''
+    for (const n of list) {
+      const it = S.items.find((x) => x.slug === n.slug), el = document.createElement('div')
+      el.innerHTML = '<button type="button" class="t"><span class="pnum"></span><span class="tx"></span></button><button type="button" class="rm" aria-label="Remove this approval" title="Remove">' + ICON.x + '</button>'
+      $('.pnum', el).textContent = it ? nameOf(it, n.variant ? { id: n.variant } : null) : '#'
+      $('.tx', el).textContent = 'Approve · ' + (n.label || n.title || n.slug)
+      $('.t', el).title = n.title || n.slug
+      $('.t', el).onclick = () => openCard(n.slug)
+      $('.rm', el).onclick = async () => { try { await api('notes/' + n.id, { method: 'DELETE' }) } catch (err) { toast(err.message) } refresh(true) }
+      box.append(el)
+    }
+  }
+  // the one button: the message (if any), the notes on the app and the approvals go to the agent together
   function drawSend() {
+    drawApprovals()
     const send = $('#send')
-    const q = queued().length, n = q + (hasDraft() ? 1 : 0)
+    const q = forChat().length, n = q + (hasDraft() ? 1 : 0)
     send.disabled = sending || reading > 0 || !n
-    send.innerHTML = `${ICON.send} ${sending ? 'Sending…' : 'Send'}` + (n && !sending ? ` <span class="n">${n}</span>` : '')
+    send.innerHTML = `${ICON.send} ${sending ? 'Sending…' : 'Send'}` + (n > 1 && !sending ? ` <span class="n">${n}</span>` : '')
     send.title = reading ? 'Reading the files…' : !n ? 'Write a message or add a note first' : hasDraft() ? (q ? `Send this message and ${q} note${q === 1 ? '' : 's'}` : 'Send this message') : `Send ${q} note${q === 1 ? '' : 's'}`
     const page = $('#cpage')
     page.disabled = !frame.getAttribute('src')
@@ -1243,8 +1327,8 @@
   async function send() {
     if (sending) return
     const text = msg.value.trim()
-    if (reading || (!hasDraft() && !queued().length)) return
-    const sentAtt = att.slice(), warn = []
+    if (reading || (!hasDraft() && !forChat().length)) return
+    const sentAtt = att.slice(), warn = [], ids = forChat().map((n) => n.id)
     sending = true; drawSend()
     try {
       if (hasDraft()) {
@@ -1267,6 +1351,7 @@
         }
         // a file the server would not keep (renamed binary, over 10 MB): the rest still goes, and the person is told
         const saved = await api('notes', { method: 'POST', body: JSON.stringify(body) })
+        ids.push(saved.id)
         if (saved.refused?.length) warn.push('not attached: ' + saved.refused.join(', '))
         // a sent message clears the composer; "Include page" is a choice per message
         // only what was sent leaves the composer: text typed or files added meanwhile stay
@@ -1274,7 +1359,7 @@
         for (const a of sentAtt) { const i = att.indexOf(a); if (i !== -1) att.splice(i, 1) }
         $('#cpage').setAttribute('aria-pressed', 'false'); fit(); drawAtt()
       }
-      const r = await api('send', { method: 'POST', body: '{}' })
+      const r = await api('send', { method: 'POST', body: JSON.stringify({ ids }) })
       toast(`Sent ${r.sent} ${r.sent === 1 ? 'item' : 'items'} to the agent` + (warn.length ? ' · ' + warn.join(' · ') : ''), warn.length ? 7000 : 0)
       setPanel('notes')
     } catch (err) {
@@ -1446,7 +1531,7 @@
     const sig = JSON.stringify([S.items, S.notes, S.messages])
     if (!force && sig === drawn) return
     drawTabs()
-    const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea,input'))
+    const busy = popOpen() || (document.activeElement?.closest?.('#pbody') && document.activeElement.matches('textarea:not([data-draft]),input'))
     if (force || !busy) { drawPanel(); drawn = sig }
   }
   const es = new EventSource('/__pinpoint/api/events')

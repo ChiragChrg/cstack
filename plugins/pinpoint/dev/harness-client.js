@@ -141,13 +141,12 @@
       for (const n of q) { n.status = 'sent'; n.sent = new Date().toISOString() }
       changed()
       if (autoAgent && q.length) {
-        setTimeout(() => { for (const n of S.notes) if (n.status === 'sent') n.status = 'delivered'; changed() }, 900)
-        setTimeout(() => agentSays(`Got ${q.length} item${q.length === 1 ? '' : 's'}${q.some((n) => n.files?.length) ? ', with files' : ''}. (simulated agent)`), 1800)
+        setTimeout(() => { for (const n of S.notes) if (n.status === 'sent') { n.status = 'delivered'; n.delivered = new Date().toISOString() } changed() }, 900)
+        if (q.some((n) => n.kind === 'message' || !n.slug)) setTimeout(() => agentSays(`Got ${q.length} item${q.length === 1 ? '' : 's'}${q.some((n) => n.files?.length) ? ', with files' : ''}. (simulated agent)`), 1800)
         // notes on an open preview, or a Modify: the same preview is edited and comes back ready, as the skill says
         const edited = [...new Set(q.filter((n) => n.slug && (n.kind !== 'action' || n.action === 'modify')).map((n) => n.slug))]
         for (const slug of edited) {
-          setTimeout(() => { const it = S.items.find((x) => x.slug === slug); if (it) { it.ready = false; it.updated = new Date().toISOString(); changed() } }, 2200)
-          setTimeout(() => { const it = S.items.find((x) => x.slug === slug); if (it) { it.ready = true; it.updated = new Date().toISOString(); agentSays('Updated the preview "' + (it.title || slug) + '" with your notes: same preview, not a new one.') } }, 5000)
+          setTimeout(() => { const it = S.items.find((x) => x.slug === slug); if (it) { it.updated = new Date().toISOString(); agentSays('Updated the preview "' + (it.title || slug) + '" with your notes: same preview, not a new one.') } }, 5000)
         }
       }
       return reply(200, { sent: q.length })

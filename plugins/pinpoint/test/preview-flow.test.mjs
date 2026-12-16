@@ -143,6 +143,17 @@ test('a preview whose approval was sent can no longer be discarded; one still wa
   } finally { server.close() }
 })
 
+test('once a preview is being built, its unsent changes are gone; messages and other previews keep theirs', () => {
+  const { p, run } = repo({ items: [{ slug: 's', title: 'S', status: 'pending', variants: OPTIONS }, { slug: 't', title: 'T', status: 'pending' }], notes: [
+    { id: 'n1', status: 'queued', kind: 'pin-preview', slug: 's', variant: 'a', note: 'for an option not chosen' },
+    { id: 'n2', status: 'queued', kind: 'message', slug: 's', note: 'a question' },
+    { id: 'n3', status: 'queued', kind: 'pin-preview', slug: 't', note: 'another preview' },
+    { id: 'n4', status: 'queued', kind: 'pin', note: 'on the app' },
+  ] })
+  run('state', 'set', 's', 'approved', '--variant', 'b')
+  assert.deepEqual(readState(p).notes.map((n) => n.id), ['n2', 'n3', 'n4'])
+})
+
 test('options: approving names one, only a whole preview is discarded, and a change says which option it is for', () => {
   const { p, run } = repo({ items: [{ slug: 's', title: 'S', status: 'pending', variants: [{ ...OPTIONS[0], discarded: true }, OPTIONS[1]] }, { slug: 't', title: 'T', status: 'pending' }] })
   assert.equal(readState(p).items[0].variants[0].discarded, undefined) // dropped by an older version: can be picked again

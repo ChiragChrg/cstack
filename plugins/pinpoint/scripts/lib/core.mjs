@@ -146,8 +146,8 @@ export function setStatus(s, slug, status, variant = null) {
   it.updated = new Date().toISOString()
   if (status !== 'pending') {
     it.archived = it.updated
-    // a queued answer to an archived preview has nothing left to answer
-    s.notes = (s.notes || []).filter((n) => !(n.status === 'queued' && n.kind === 'action' && n.slug === slug))
+    // what was not sent has nothing left to change; a discard keeps the notes on the preview, for an undo
+    s.notes = (s.notes || []).filter((n) => !(n.status === 'queued' && n.slug === slug && (status === 'discarded' ? n.kind === 'action' : n.kind !== 'message')))
   } else delete it.archived
   return it
 }
